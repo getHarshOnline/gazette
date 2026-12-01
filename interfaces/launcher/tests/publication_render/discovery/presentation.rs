@@ -167,16 +167,16 @@ fn partition_root_discovery_reaches_graph_mirror_taxonomy_and_continuation_pages
             );
         }
     }
-    for included in ["/mount/topics/", "/mount/directory/page/2/"] {
+    for included in ["/mount/topics/", "/mount/directory/"] {
         assert!(
-            children.contains(included),
-            "moving emission earlier must preserve generated canonical pages"
+            children.contains(&format!("{included}</loc>")),
+            "partitioned sitemaps retain taxonomy and primary index URLs"
         );
     }
-    for excluded in ["/old.html", "/copy/"] {
+    for excluded in ["/old.html", "/copy/", "/mount/directory/page/2/"] {
         assert!(
-            !children.contains(excluded),
-            "discovery presentation must not change canonical sitemap membership"
+            !children.contains(&format!("{excluded}</loc>")),
+            "aliases, mirrors and listing continuations stay out of sitemaps"
         );
     }
     assert_eq!(

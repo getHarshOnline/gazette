@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-/** The owner-held semantic vocabulary, not automatic DOM instrumentation. */
-export type AnalyticsEvent = 'content_view' | 'cross_site_navigate' | 'cta_view' | 'cta_click'
+type PageEvent = 'content_view' | 'cross_site_navigate' | 'cta_view' | 'cta_click'
   | 'intake_start' | 'subscribe_start' | 'discussion_open';
+/** The owner-held semantic vocabulary, not automatic DOM instrumentation. */
+export type AnalyticsEvent = PageEvent | 'read_depth' | 'video_open'
+  | 'video_start' | 'video_progress' | 'video_complete';
 export const events: readonly AnalyticsEvent[];
 
 /** Already-public coordinates; bounded transport validation does not resolve identities. */
@@ -12,11 +14,20 @@ export interface AnalyticsCoordinates {
   button?: string;
 }
 
+type VideoMilestone = 25 | 50 | 75;
+type AnalyticsEventArguments =
+  | [name: PageEvent, coordinates: AnalyticsCoordinates & { percent?: never; video?: never }]
+  | [name: 'read_depth', coordinates: AnalyticsCoordinates & { percent: VideoMilestone | 100; video?: never }]
+  | [name: 'video_open' | 'video_start' | 'video_complete', coordinates: AnalyticsCoordinates & { video: string; percent?: never }]
+  | [name: 'video_progress', coordinates: AnalyticsCoordinates & { video: string; percent: VideoMilestone }];
+
 export interface AnalyticsConfiguration {
   /** Exact explicit GA4 G- ID, at most 64 ASCII characters; not account/property certification. */
   measurementId: string;
   /** Exact resolved canonical public HTTP(S) URL, without credentials/query/fragment. */
   publicPageUrl: string;
+  /** Fixed public campaign labels selected from the publication's declared links. */
+  campaign?: { source: string; medium: string; name: string; content: string };
   /** Positive module-submitted event ceiling, at most 1000; default 1000. */
   maxEvents?: number;
   /** Positive tag-load timeout, at most 30000 milliseconds; default 10000. */
@@ -36,11 +47,12 @@ export type AnalyticsSubmission = { readonly submitted: true }
 
 export interface AnalyticsController {
   status(): AnalyticsStatus;
-  /** Explicit invocation by the Theme after consent; no UI/persistence policy inferred. */
-  grant(): Promise<AnalyticsStatus>;
+  /** The Theme may recheck consent before the request and before configuring the loaded tag. */
+  grant(stillAllowed?: () => boolean): Promise<AnalyticsStatus>;
   /** Terminal for this document; a later grant refuses with analytics_new_document_required. */
   withdraw(): AnalyticsStatus;
-  event(name: AnalyticsEvent, coordinates: AnalyticsCoordinates): AnalyticsSubmission;
+  /** onProcessed observes Google tag command completion. The callback timeout is 500 ms. */
+  event(...args: [...AnalyticsEventArguments, transport?: { onProcessed: () => void }]): AnalyticsSubmission;
 }
 
 export class AnalyticsError extends Error {

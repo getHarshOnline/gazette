@@ -464,6 +464,23 @@ fn text_piece(value: &NodeValue, entering: bool) -> Option<&str> {
     }
 }
 
+pub(crate) fn opening_paragraph(root: Node<'_>, limit: usize) -> Result<Option<String>, Error> {
+    let mut blocks = root.children();
+    let Some(mut first) = blocks.next() else {
+        return Ok(None);
+    };
+    if matches!(&first.data().value, NodeValue::Heading(heading) if heading.level == 1) {
+        let Some(body) = blocks.next() else {
+            return Ok(None);
+        };
+        first = body;
+    }
+    if !matches!(first.data().value, NodeValue::Paragraph) {
+        return Ok(None);
+    }
+    text_filtered(first, limit, |_| Ok(false), |_| Ok(None)).map(Some)
+}
+
 pub(crate) fn text_filtered<'a>(
     root: Node<'_>,
     limit: usize,

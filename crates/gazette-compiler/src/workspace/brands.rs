@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::Key;
+use super::{AccountSelection, HttpsAddress, Key};
 use gazette_core::{
     publication::routing::{PublicBaseUrl, RoutePath},
     resource::ResourceId,
@@ -77,7 +77,7 @@ pub struct BrandPublication {
     pub contacts: PublicationContacts,
     /// Selected public account IDs; the complete list replaces an inherited list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub accounts: Vec<Key>,
+    pub accounts: Vec<AccountSelection>,
     /// Explicit platform-keyed public profile references, not integrations or approved `sameAs`.
     #[serde(default)]
     pub social: BTreeMap<String, SocialProfile>,
@@ -125,6 +125,9 @@ pub struct BrandPublication {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub legal: Vec<super::LegalBinding>,
+    /// Select a declared owner's terms and privacy sources using the site's legal routes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_pair: Option<super::LegalPairSelection>,
     /// Optional product-manual and generated-reference repository, separate from
     /// Theme-rendered authored publication content.
     #[serde(default, deserialize_with = "crate::tables::optional")]
@@ -178,6 +181,9 @@ pub struct SocialProfile {
     /// Explicit channel identifier when supplied; not a provider credential or identity join.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
+    /// Publication-specific shortcut for display. The profile URL remains the identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<HttpsAddress>,
 }
 
 pub(super) fn validate(brands: &BTreeMap<Key, Brand>, errors: &mut Vec<super::Diagnostic>) {
@@ -249,13 +255,10 @@ pub(super) fn validate(brands: &BTreeMap<Key, Brand>, errors: &mut Vec<super::Di
                 ("rights", &publication.contacts.rights),
                 ("discovery", &publication.contacts.discovery),
             ] {
-                if address.as_ref().is_some_and(|value| {
-                    !plain(value)
-                        || value.chars().any(char::is_whitespace)
-                        || !value.split_once('@').is_some_and(|(local, domain)| {
-                            !local.is_empty() && !domain.is_empty() && !domain.contains('@')
-                        })
-                }) {
+                if address
+                    .as_deref()
+                    .is_some_and(|value| !valid_contact(value))
+                {
                     report(
                         errors,
                         "workspace_publication_contact",
@@ -312,6 +315,14 @@ pub(super) fn validate(brands: &BTreeMap<Key, Brand>, errors: &mut Vec<super::Di
         }
         complete.extend(path);
     }
+}
+
+pub(super) fn valid_contact(value: &str) -> bool {
+    plain(value)
+        && !value.chars().any(char::is_whitespace)
+        && value.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && !domain.is_empty() && !domain.contains('@')
+        })
 }
 
 fn plain(value: &str) -> bool {

@@ -382,7 +382,7 @@ fn title_order(left: &&ContentNode, right: &&ContentNode) -> Ordering {
     (&left.title, &left.id).cmp(&(&right.title, &right.id))
 }
 
-fn editorial_day_order(left: &EditorialDate, right: &EditorialDate) -> Ordering {
+pub(super) fn editorial_day_order(left: &EditorialDate, right: &EditorialDate) -> Ordering {
     let day = |date: &EditorialDate| {
         date.as_date().copied().unwrap_or_else(|| {
             date.as_timestamp()

@@ -106,6 +106,13 @@ fn project<'a>(manual: &'a CapturedSource) -> ProjectModule<'a> {
 }
 
 fn assemble(projects: &[ProjectModule<'_>]) -> Result<CapturedSource, Error> {
+    assemble_with_limits(projects, Limits::default())
+}
+
+fn assemble_with_limits(
+    projects: &[ProjectModule<'_>],
+    limits: Limits,
+) -> Result<CapturedSource, Error> {
     Mintlify::new(&gazette_adapter_markdown::Comrak).assemble(
         Request {
             name: "Product documentation",
@@ -121,7 +128,7 @@ fn assemble(projects: &[ProjectModule<'_>]) -> Result<CapturedSource, Error> {
             usage: None,
             metadata: Default::default(),
         },
-        Limits::default(),
+        limits,
     )
 }
 
@@ -160,17 +167,56 @@ fn manual_math_uses_the_shared_formula_profile() {
 fn native_formula_presentation_is_reserved_and_charged_to_the_target() {
     let tree = manual_source();
     let output = assemble(&[project(&tree)]).unwrap();
-    assert_eq!(
-        output.file(&entry("gazette-provider-math.css")).unwrap(),
-        include_bytes!("../src/provider-math.css")
-    );
-    let mut collision = project(&tree);
-    collision.manual.as_mut().unwrap().assets[0].path =
-        Box::leak(Box::new(entry("gazette-provider-math.css")));
-    assert!(
-        assemble(&[collision]).is_err(),
-        "authored assets cannot replace provider presentation"
-    );
+    let css =
+        std::str::from_utf8(output.file(&entry("gazette-provider-math.css")).unwrap()).unwrap();
+    assert!(css.contains(".katex .mfrac .frac-line"));
+    assert!(css.contains("Copyright (c) 2013-2020 Khan Academy and other contributors"));
+    assert!(css.contains(include_str!("../vendor/katex-0.16.47/fonts/OFL.txt")));
+    let urls: BTreeSet<_> = css
+        .match_indices("url(")
+        .map(|(start, _)| {
+            css[start + 4..]
+                .split_once(')')
+                .unwrap()
+                .0
+                .trim_matches('"')
+        })
+        .collect();
+    assert_eq!(urls.len(), 20);
+    let fonts = output
+        .inventory()
+        .entries()
+        .iter()
+        .filter(|item| item.path.as_str().ends_with(".woff2"))
+        .count();
+    assert_eq!(fonts, urls.len());
+    for url in urls {
+        let path = url.strip_prefix('/').unwrap();
+        assert!(path.starts_with("gazette-provider-math/"));
+        assert!(path.ends_with(".woff2"));
+        assert!(output.file(&entry(path)).unwrap().starts_with(b"wOF2"));
+    }
+    for path in [
+        "gazette-provider-math.css",
+        "gazette-provider-math/KaTeX_Main-Regular.woff2",
+    ] {
+        let mut collision = project(&tree);
+        collision.manual.as_mut().unwrap().assets[0].path = Box::leak(Box::new(entry(path)));
+        assert!(
+            assemble(&[collision]).is_err(),
+            "authored assets cannot replace provider presentation"
+        );
+    }
+    let first_font = "gazette-provider-math/KaTeX_AMS-Regular.woff2";
+    let error = assemble_with_limits(
+        &[project(&tree)],
+        Limits {
+            file_bytes: output.file(&entry(first_font)).unwrap().len() as u64 - 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains(first_font), "{error}");
 }
 
 #[test]
@@ -258,13 +304,11 @@ fn fragment_navigation_is_target_owned_conditional_and_charged_to_tree_limits() 
     ]);
     let output = assemble(&[project(&tree)]).unwrap();
     let script = output.file(&entry("gazette-layout-navigation.js")).unwrap();
+    let stylesheet = output
+        .file(&entry("gazette-fragment-navigation.css"))
+        .unwrap();
     assert_eq!(script, include_bytes!("../src/layout-navigation.js"));
-    assert_eq!(
-        output
-            .file(&entry("gazette-fragment-navigation.css"))
-            .unwrap(),
-        include_bytes!("../src/fragment-navigation.css")
-    );
+    assert_eq!(stylesheet, include_bytes!("../src/fragment-navigation.css"));
     let page = std::str::from_utf8(output.file(&entry("gazette/start.md")).unwrap()).unwrap();
     assert_eq!(
         page.matches("className=\"gazette-layout-disclosure\"")
@@ -276,28 +320,14 @@ fn fragment_navigation_is_target_owned_conditional_and_charged_to_tree_limits() 
     assert!(!page.contains("defaultOpen"));
     assert_eq!(tree.file(&entry("docs/start.md")), Some(source.as_slice()));
 
-    let error = Mintlify::new(&gazette_adapter_markdown::Comrak)
-        .assemble(
-            Request {
-                name: "Developer guide",
-                public_base_url: None,
-                target: &Target::Mintlify {
-                    theme: "mint".into(),
-                    primary_color: "#123abc".into(),
-                    light_color: None,
-                    dark_color: None,
-                    telemetry: None,
-                },
-                projects: &[project(&tree)],
-                usage: None,
-                metadata: Default::default(),
-            },
-            Limits {
-                file_bytes: script.len() as u64 - 1,
-                ..Limits::default()
-            },
-        )
-        .unwrap_err();
+    let error = assemble_with_limits(
+        &[project(&tree)],
+        Limits {
+            total_bytes: output.inventory().total_bytes() - stylesheet.len() as u64 - 1,
+            ..Limits::default()
+        },
+    )
+    .unwrap_err();
     assert!(
         error.to_string().contains("gazette-layout-navigation.js"),
         "{error}"
@@ -624,7 +654,7 @@ fn manual_only_project_uses_explicit_navigation_routes_assets_and_links() {
             .expect("page"),
     )
     .expect("UTF-8");
-    assert!(start.starts_with("---\ntitle: \"Start\"\n---\n"));
+    assert!(start.starts_with("---\ntitle: \"Start\"\ndescription: \"Guide\"\n---\n"));
     assert!(start.contains("[Guide](/gazette/guide#guide)"));
     assert!(start.contains("[Self](#start)"));
     assert!(start.contains("![Diagram](/assets/diagram.png)"));

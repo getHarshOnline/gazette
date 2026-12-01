@@ -22,7 +22,7 @@ mod build;
 pub use build::{Build, BuildOrigin, BuildSelection, LocalDrafts};
 mod accounts;
 mod brands;
-pub use accounts::OnlineAccount;
+pub use accounts::{AccountSelection, OnlineAccount};
 mod output;
 mod publication_defaults;
 mod publication_origins;
@@ -44,7 +44,7 @@ pub use authoring::{
     AuthoringValueKind, CompletionCandidate, CompletionKind, SchemaHover, StringOccurrence,
     WorkspaceAuthoring,
 };
-pub use legal::{LegalBinding, LegalFamily};
+pub use legal::{LegalBinding, LegalFamily, LegalPageOverride, LegalPairSelection};
 pub use listings::{
     ListingAlternateOrder, ListingDateField, ListingDeclaration, ListingDirection, ListingOrder,
     ListingPagination, ListingProjectResidence, ListingProjectScope, ListingRemaining,
@@ -106,12 +106,14 @@ pub use brands::{
     PublicationContacts, SearchProfile, SocialProfile, TaxonomyPage,
 };
 pub use composition::{
-    CapabilitySelection, Composition, InvitationSelection, NavigationEntry, PluginSelection,
-    ReadingAssistance, ReadingAssistanceProvider, Requirement, ResolvedChrome, ResolvedComposition,
-    ResourceOwner, ResourceRef, ResourceSelection, ResourceUse, SearchControlCopy, Selected,
-    SelectionField, SelectionOrigin, SelectionScope, SettingsControlCopy, ShellCopy, SiteChrome,
-    ThemeSelection,
+    CapabilitySelection, Composition, ExternalNavigationDestination, ExternalNavigationKind,
+    InvitationSelection, LegalFooter, LegalFooterLabel, NavigationDestination, NavigationEntry,
+    PluginSelection, ReadingAssistance, ReadingAssistanceProvider, Requirement, ResolvedChrome,
+    ResolvedComposition, ResolvedLegalFooter, ResourceOwner, ResourceRef, ResourceSelection,
+    ResourceUse, SearchControlCopy, Selected, SelectionField, SelectionOrigin, SelectionScope,
+    SettingsControlCopy, ShellCopy, SiteChrome, ThemeSelection,
 };
+mod https_address;
 pub use content::ResolvedContent;
 pub use documentation::{
     DocumentationBuild, DocumentationInput, DocumentationManual, DocumentationManualAsset,
@@ -124,6 +126,7 @@ pub use feeds::{
     FeedConfiguration, FeedFormat, FeedResidence, FeedScope, FeedSelection, FeedSelectionKind,
     Feeds,
 };
+pub use https_address::HttpsAddress;
 pub use parsed::{
     CompositionFieldOrigin, CompositionOriginQuery, DeclarationKind, FieldOrigin, FieldQuery,
     OriginError, ParsedWorkspace,
@@ -277,6 +280,9 @@ struct Declaration {
     /// Declared people and organizations.
     #[serde(default)]
     principals: Vec<Principal>,
+    /// One reusable pair of legal sources and rights address per declared owner.
+    #[serde(default)]
+    legal_pairs: Vec<legal::OwnerLegalPair>,
     /// Publication sites; at least one valid site is required by resolution.
     #[serde(default)]
     sites: Vec<site_declaration::SiteDeclaration>,

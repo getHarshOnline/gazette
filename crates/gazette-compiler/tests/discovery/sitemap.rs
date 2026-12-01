@@ -105,13 +105,161 @@ fn small_sets_preserve_exact_single_file_and_partitioned_union_is_the_same_selec
     });
 }
 
+fn url_dates(bytes: &[u8]) -> std::collections::BTreeMap<String, Option<String>> {
+    use quick_xml::{Reader, events::Event};
+
+    let mut xml = Reader::from_reader(bytes);
+    let mut urls = std::collections::BTreeMap::new();
+    let (mut url, mut date) = (None, None);
+    loop {
+        match xml.read_event().expect("strict sitemap XML") {
+            Event::Start(element) if element.name().as_ref() == b"loc" => {
+                url = Some(
+                    xml.read_text(element.name())
+                        .unwrap()
+                        .decode()
+                        .unwrap()
+                        .into_owned(),
+                );
+            }
+            Event::Start(element) if element.name().as_ref() == b"lastmod" => {
+                date = Some(
+                    xml.read_text(element.name())
+                        .unwrap()
+                        .decode()
+                        .unwrap()
+                        .into_owned(),
+                );
+            }
+            Event::End(element) if element.name().as_ref() == b"url" => {
+                assert!(urls.insert(url.take().unwrap(), date.take()).is_none());
+            }
+            Event::Eof => return urls,
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn authored_dates_follow_nested_members_and_only_url_entries() {
+    let config = format!(
+        "[[taxonomies]]\nid='taxonomy:topics'\nlabel='Topics'\n{}",
+        configured(1).replace(
+            "public_base_url='https://home.test/mount/'",
+            "public_base_url='https://home.test/mount/'\n\
+             taxonomy_pages=[{taxonomy='taxonomy:topics',route='/topics/',template='taxonomy.html'}]"
+        )
+    );
+    let original = "2026-11-24T16:21:12.2+00:00";
+    let mut source = files();
+    for (name, route, kind, modified) in [
+        (
+            "collection:root",
+            "root",
+            "{kind='collection'}",
+            Some("2026-11-23"),
+        ),
+        (
+            "collection:child",
+            "child",
+            "{kind='collection',parent='collection:root'}",
+            None,
+        ),
+        ("collection:empty", "empty", "{kind='collection'}", None),
+        (
+            "collection:more-recent",
+            "more-recent",
+            "{kind='collection'}",
+            Some("2026-11-27"),
+        ),
+        (
+            "journey:one",
+            "journey",
+            "{kind='journey',collection='collection:child',members=[{content='article:dated',primary=true}]}",
+            // A different authored calendar day, but an older instant than the article.
+            Some("2026-11-25T01:20:00+11:00"),
+        ),
+        (
+            "article:dated",
+            "dated",
+            "{kind='page',family={kind='article'}}",
+            Some(original),
+        ),
+    ] {
+        let page = document(
+            name,
+            "home",
+            route,
+            "published",
+            &format!("/{route}/"),
+            kind,
+        );
+        let page = match modified {
+            Some(date) => page.replacen("route=", &format!("modified='{date}'\nroute="), 1),
+            None => page,
+        };
+        source.push((format!("home/{route}.md"), page));
+    }
+    let compiled = workspace::compile(&config, Default::default()).unwrap();
+    let corpus = ParsedCorpus::parse(
+        source.iter().map(|(path, text)| Input {
+            path: path.parse().unwrap(),
+            bytes: text.as_bytes(),
+        }),
+        Default::default(),
+        &gazette_adapter_markdown::Comrak,
+    )
+    .unwrap();
+    let resolved = authored::resolve(&compiled, &corpus, Limits::default()).unwrap();
+    let site = key("site:home");
+    let discovery = resolved.discovery().unwrap();
+    let taxonomies = resolved.project_taxonomy_pages(&site, &discovery).unwrap();
+    let pages = resolved
+        .project_site_pages(&site)
+        .unwrap()
+        .with_taxonomy_pages(&taxonomies)
+        .unwrap();
+    let expected: std::collections::BTreeMap<_, _> = [
+        ("a", None),
+        ("child", Some(original)),
+        ("dated", Some(original)),
+        ("empty", None),
+        ("journey", Some(original)),
+        ("more-recent", Some("2026-11-27")),
+        ("root", Some(original)),
+        ("topics", None),
+        ("z", None),
+    ]
+    .into_iter()
+    .map(|(slug, date)| {
+        (
+            format!("https://home.test/mount/{slug}/"),
+            date.map(str::to_owned),
+        )
+    })
+    .collect();
+    assert_eq!(url_dates(&pages.sitemap(1 << 20).unwrap()), expected);
+    let tree = pages.sitemaps(OutputLimits::default()).unwrap();
+    assert_eq!(tree.inventory().entries().len(), expected.len() + 1);
+    assert!(!String::from_utf8_lossy(bytes(&tree, "sitemap.xml")).contains("lastmod"));
+    let partitioned = (1..=expected.len())
+        .flat_map(|ordinal| {
+            let entries = url_dates(bytes(&tree, &format!("sitemap-{ordinal:05}.xml")));
+            assert_eq!(entries.len(), 1);
+            entries
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(partitioned, expected);
+}
+
 #[test]
 fn byte_partitioning_measures_escaped_entries_without_using_aggregate_as_a_threshold() {
     let mut source = files();
     for (_, text) in &mut source {
         *text = text
             .replace("path='/a/'", &format!("path='/a{}/'", "x".repeat(600)))
-            .replace("path='/z/'", &format!("path='/z{}/'", "x".repeat(600)));
+            .replace("path='/z/'", &format!("path='/z{}/'", "x".repeat(600)))
+            .replacen("route=", "modified='2026-11-24T16:21:12.2Z'\nroute=", 1);
     }
     let mut single_file_ceiling = 0;
     with_pages(&configured(1), &source, |pages, _| {

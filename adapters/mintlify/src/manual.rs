@@ -48,7 +48,7 @@ pub(super) fn authoring_closure(
         site_links.register_provider(reference.route.as_str(), PageKind::Incomplete, None)?;
     }
     for page in pages {
-        let (body, needs_navigation) = project_page(
+        let page_projection = project_page(
             page.bytes,
             page.input,
             page.route.as_str(),
@@ -57,12 +57,15 @@ pub(super) fn authoring_closure(
             markdown,
             &mut site_links,
         )?;
-        if needs_navigation {
+        if page_projection.needs_navigation {
             output.require_fragment_navigation();
         }
-        output.add_owned(&format!("{}.md", page.route), body.body.into_bytes())?;
+        output.add_owned(
+            &format!("{}.md", page.route),
+            page_projection.body.body.into_bytes(),
+        )?;
     }
-    let output = output.finish()?;
+    let output = output.finish(None)?;
     let closure = site_links.validate(
         |route| {
             [format!("{route}.md"), format!("{route}.mdx")]
@@ -245,7 +248,7 @@ pub(super) fn package(
                 .tree
                 .file(path)
                 .ok_or_else(|| invalid(path.as_str(), "missing selected manual page bytes"))?;
-            let (body, needs_navigation) = project_page(
+            let page_projection = project_page(
                 bytes,
                 path,
                 page.route.as_str(),
@@ -254,15 +257,20 @@ pub(super) fn package(
                 markdown,
                 site_links,
             )?;
-            if needs_navigation {
+            if page_projection.needs_navigation {
                 output.require_fragment_navigation();
             }
-            let bytes = crate::output::titled_markdown(page.title, &body.body)?.into_bytes();
+            let bytes = crate::output::titled_markdown(
+                page.title,
+                page_projection.description.as_deref(),
+                &page_projection.body.body,
+            )?
+            .into_bytes();
             catalog.physical(
                 site_links,
                 page.route.as_str(),
                 catalog.title(Some(page.title))?,
-                body.text,
+                page_projection.body.text,
                 false,
             )?;
             let target_route = site_links.page_route(page.route.as_str());
@@ -369,6 +377,35 @@ pub(super) fn emit_asset(
     output.add_owned(&format!("{route}.md"), page.into_bytes())
 }
 
+struct ProjectedPage {
+    body: gazette_core::markdown::TransportedMarkdown,
+    needs_navigation: bool,
+    description: Option<String>,
+}
+
+fn first_sentence(paragraph: &str) -> Option<String> {
+    let paragraph = paragraph.trim();
+    if paragraph.is_empty() {
+        return None;
+    }
+    let end = paragraph
+        .match_indices(['.', '!', '?'])
+        .map(|(index, mark)| index + mark.len())
+        .find(|end| {
+            paragraph[*end..]
+                .chars()
+                .next()
+                .is_none_or(char::is_whitespace)
+        })
+        .unwrap_or(paragraph.len());
+    Some(
+        paragraph[..end]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
 fn project_page(
     bytes: &[u8],
     source: &EntryPath,
@@ -377,7 +414,7 @@ fn project_page(
     destinations: &ManualDestinations,
     markdown: &dyn Markdown,
     site_links: &mut SiteLinks,
-) -> Result<(gazette_core::markdown::TransportedMarkdown, bool), Error> {
+) -> Result<ProjectedPage, Error> {
     let text = manual_source(bytes, source)?;
     let document = markdown
         .parse(text, MANUAL_PROFILE, Limits::default())
@@ -433,5 +470,12 @@ fn project_page(
     let needs_navigation = heading.is_some()
         || !document.syntax().html.is_empty()
         || !document.syntax().directives.is_empty();
-    Ok((body, needs_navigation))
+    let description = title
+        .and_then(|_| document.opening_paragraph())
+        .and_then(first_sentence);
+    Ok(ProjectedPage {
+        body,
+        needs_navigation,
+        description,
+    })
 }

@@ -13,7 +13,7 @@ use std::{cell::RefCell, fmt};
 mod svg;
 
 /// Exact token-decoding profile and its pinned parser; not browser qualification.
-pub const PROFILE: &str = "gazette-html-token-probe/6;html5ever=0.35.0";
+pub const PROFILE: &str = "gazette-html-token-probe/7;html5ever=0.35.0";
 
 /// Bounds for one HTML candidate, before and during native tokenization.
 #[derive(Clone, Copy, Debug)]

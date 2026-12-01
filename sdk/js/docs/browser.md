@@ -83,7 +83,7 @@ Configure the module through the workspace’s BrowserModule capability and prov
 
 ## Activate analytics after consent
 
-Create one controller when the Theme receives the selected analytics capability. The `binding` below is its frozen public value, containing `measurement_id`. Supply `publicPageUrl` from the resolved public canonical route and `coordinates` from admitted site/content identities. None of these values comes from a query string, form field or the browser's current location.
+Create one controller when the Theme receives the selected analytics capability. The `binding` below is its frozen public value, containing `measurement_id`. Supply `publicPageUrl` from the resolved public canonical route and `coordinates` from admitted site/content identities. None of these values comes from a query string, form field or the browser's current location. A Theme may also supply `campaign` when the arrival matches its publication's declared source, medium, name and content. The SDK passes those four bounded labels to Google only after consent and sends the canonical page address without its query.
 
 ```javascript
 import { createAnalytics } from '@rtepl/gazette/analytics';
@@ -98,9 +98,9 @@ export function connectAnalytics({ binding, publicPageUrl, coordinates }, browse
 
   return {
     status: () => controller.status(),
-    // Call only from the Theme's explicit consent decision.
-    async consentGranted() {
-      const status = await controller.grant();
+    // Check the Theme's current consent, including when the tag finishes loading.
+    async consentGranted(stillAllowed) {
+      const status = await controller.grant(stillAllowed);
       if (status.tag !== 'loaded') return { submitted: false, reason: status.tag };
       return controller.event('content_view', coordinates);
     },
@@ -109,7 +109,15 @@ export function connectAnalytics({ binding, publicPageUrl, coordinates }, browse
 }
 ```
 
-Creation leaves consent withheld and loads no tag. Await `consentGranted()` when consent is actually granted; a successful submission means the module submitted the command, not that Google received it. Failed loading is visible in `status()`; events attempted before readiness are not queued. Wire other semantic events only where they occur, using the vocabulary in the [analytics declaration](../analytics/index.d.ts).
+Creation leaves consent withheld and loads no tag. After consent, the tag starts with denied defaults, scopes cookies to the current host and turns off default pageviews. It then grants analytics storage and configures the stream. Await `consentGranted()` when consent is actually granted; a successful submission means the module submitted the command, not that Google received it. Failed loading is visible in `status()`; events attempted before readiness are not queued. The Theme decides when an event occurs and sends the bounded fields in the [analytics declaration](../analytics/index.d.ts).
+
+- `read_depth` takes a numeric `percent` of 25, 50, 75 or 100. Observe progress through the article body and send each milestone at most once per page load.
+- `video_open` takes the 11-character YouTube video ID as `video`. Send it when a reader follows a link to the video.
+- `video_start`, `video_progress` and `video_complete` take the first-party player's compiled component address as `video`, for example `content:guide#component-1`. The address starts with the current content ID and fits within 100 ASCII characters. `video_progress` also takes a numeric `percent` of 25, 50 or 75. Send each stage or milestone at most once per page load.
+
+Begin measuring when the reader grants consent. The Theme drops earlier milestones and media activity. The SDK validates each event's fields and transports each accepted call once.
+
+A Theme waiting briefly to follow a same-tab link can call `event(name, coordinates, { onProcessed })`. The SDK uses Google's event callback with a 500 ms timeout. The callback reports completion of local command processing. The Theme owns navigation and its fallback deadline. Check collection in DebugView. [Google tag control parameters](https://developers.google.com/tag-platform/gtagjs/reference/parameters)
 
 Withdrawal stops future submissions and is terminal for that document. Calling `grant()` again requires a new document; creating another controller in the same one is not a reset. The Theme owns its consent controls and persistence. The [property configuration requirements](../../../docs/browser-capabilities.md#analytics-waits-for-an-explicit-grant) explain automatic measurement settings and the limits of withdrawal.
 

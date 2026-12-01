@@ -533,6 +533,7 @@ fn assemble(
         merged.brands.append(&mut part.brands);
         merged.principals.append(&mut part.principals);
         merged.accounts.append(&mut part.accounts);
+        merged.legal_pairs.append(&mut part.legal_pairs);
         merged.sites.append(&mut part.sites);
         merged.projects.append(&mut part.projects);
         merged.taxonomies.append(&mut part.taxonomies);

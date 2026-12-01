@@ -116,7 +116,8 @@ try {
     browserBindings = await consumeBrowserBindings();
     assert.deepEqual(browserBindings, {
       events: ['content_view', 'cross_site_navigate', 'cta_view', 'cta_click',
-        'intake_start', 'subscribe_start', 'discussion_open'],
+        'intake_start', 'subscribe_start', 'discussion_open',
+        'read_depth', 'video_open', 'video_start', 'video_progress', 'video_complete'],
       analyticsCode: 'analytics_environment', webmcpCode: 'webmcp_unsupported', searchSize: 1,
     });
   } finally {
@@ -203,7 +204,7 @@ try {
     negativeTypeAssertions: 69, pagePackageChecked: true, historyPermissionChecked: true, deliveryInputChecked: true, qualificationInputChecked: true, reviewPermissionChecked: true, documentationPermissionChecked: true, publicationPermissionChecked: true, publicationFilesPermissionChecked: true, treePermissionChecked: true, missingDeclarationsRejected: true,
     browserSearch, browserWithoutNativeEntry: true, browserNegativeTypeAssertions: 15,
     browserMissingDeclarationsRejected: true, copiedPayloadEntries: copied.size,
-    browserBindings, browserBindingNegativeTypeAssertions: 10,
+    browserBindings, browserBindingNegativeTypeAssertions: 16,
     browserBindingMissingDeclarationsRejected: true,
     addonSha256: createHash('sha256').update(await readFile(addon)).digest('hex'),
   })}\n`);

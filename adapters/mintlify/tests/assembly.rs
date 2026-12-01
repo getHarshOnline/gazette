@@ -1,5 +1,7 @@
 //! The target's public boundary preserves complete native artifacts and routes.
 
+use std::collections::BTreeSet;
+
 use gazette_adapter_mintlify::Mintlify;
 use gazette_core::documentation::{
     Error, Format, ProjectItem, ProjectModule, Reference, Request, Target,
@@ -93,15 +95,17 @@ fn configured_public_canonical_base_is_optional_and_never_replaced_by_preview_li
         "https://docs.example.test/reference/": "http://127.0.0.1:43123/reference/"
     }))
     .unwrap();
-    for (base, canonical) in [
-        (None, None),
+    for (base, canonical, mount) in [
+        (None, None, "/"),
         (
             Some("https://docs.example.test/".parse().unwrap()),
             Some("https://docs.example.test"),
+            "/",
         ),
         (
             Some("https://docs.example.test/reference/".parse().unwrap()),
             Some("https://docs.example.test/reference"),
+            "/reference/",
         ),
     ] {
         for local in [false, true] {
@@ -122,6 +126,22 @@ fn configured_public_canonical_base_is_optional_and_never_replaced_by_preview_li
             let config: Value =
                 serde_json::from_slice(output.file(&"docs.json".parse().unwrap()).unwrap())
                     .unwrap();
+            let math = output
+                .file(&"gazette-provider-math.css".parse().unwrap())
+                .unwrap();
+            let math = std::str::from_utf8(math).unwrap();
+            assert!(math.contains(&format!(
+                "url(\"{mount}gazette-provider-math/KaTeX_AMS-Regular.woff2\")"
+            )));
+            assert!(
+                output
+                    .file(
+                        &"gazette-provider-math/KaTeX_AMS-Regular.woff2"
+                            .parse()
+                            .unwrap()
+                    )
+                    .is_some()
+            );
             if let Some(canonical) = canonical {
                 assert_eq!(config["seo"], json!({"metatags":{"canonical":canonical}}));
             } else {
@@ -937,15 +957,36 @@ fn retained_tree_selection_is_exact_without_copying_siblings_or_inventing_format
         Some(bytes.as_slice())
     );
     assert!(output.file(&sibling).is_none());
+    let style = output
+        .file(
+            &"gazette-provider-math.css"
+                .parse()
+                .expect("stylesheet path"),
+        )
+        .expect("provider stylesheet");
+    let style = std::str::from_utf8(style).expect("stylesheet text");
+    let fonts = style
+        .match_indices("url(\"/")
+        .map(|(start, _)| style[start + 6..].split_once("\")").expect("font URL").0);
+    let expected = [
+        ".mintignore",
+        "artifacts/client/library.json",
+        "docs.json",
+        "gazette-provider-math.css",
+    ]
+    .into_iter()
+    .chain(fonts)
+    .collect::<BTreeSet<_>>();
     assert_eq!(
         output
             .inventory()
             .entries()
             .iter()
             .filter(|entry| matches!(entry.content, Content::File { .. }))
-            .count(),
-        4,
-        "only docs.json, mintignore, provider presentation and the selected artifact"
+            .map(|entry| entry.path.as_str())
+            .collect::<BTreeSet<_>>(),
+        expected,
+        "only docs.json, mintignore, provider presentation assets and the selected artifact"
     );
     for selection in &invalid_selections {
         let error = assemble(
@@ -981,9 +1022,76 @@ fn retained_tree_selection_is_exact_without_copying_siblings_or_inventing_format
 
 #[test]
 fn documentation_identity_uses_the_declared_publisher_and_description() {
-    use gazette_core::documentation::{Publisher, SiteMetadata};
+    use gazette_core::{
+        documentation::{
+            ManualPage, ManualSection, ManualSource, Publisher, Selection, SiteMetadata,
+        },
+        source::{CapturedSource, EntryPath, InventoryBuilder, Sha256Digest},
+    };
     let input = Input::new(&fixture());
-    let projects = [project("library", &input)];
+    let mut owner = project("library", &input);
+    let sources = [
+        (
+            "start.md",
+            r#"# Start
+
+Use [the guide](checklist.md) with `library.open()` and "verify" the result. This is the next sentence.
+"#,
+        ),
+        (
+            "checklist.md",
+            "# Checklist\n\n- Start with a list.\n\nA later paragraph does not qualify.\n",
+        ),
+    ];
+    let mut inventory = InventoryBuilder::new(Limits::default());
+    let mut files = std::collections::BTreeMap::new();
+    for (name, source) in sources {
+        let path: EntryPath = name.parse().unwrap();
+        let bytes = source.as_bytes();
+        inventory
+            .insert(
+                path.clone(),
+                Content::File {
+                    bytes: bytes.len() as u64,
+                    sha256: Sha256Digest::of(bytes),
+                },
+            )
+            .unwrap();
+        files.insert(path, bytes.to_vec());
+    }
+    let manual = CapturedSource::from_parts(inventory.finish(), files).unwrap();
+    let start = Selection::File {
+        path: "start.md".parse().unwrap(),
+    };
+    let checklist = Selection::File {
+        path: "checklist.md".parse().unwrap(),
+    };
+    let start_route = "library/start".parse().unwrap();
+    let checklist_route = "library/checklist".parse().unwrap();
+    owner.manual = Some(ManualSource {
+        source: "source:manual",
+        tree: manual.as_input(),
+        assets: vec![],
+    });
+    owner.navigation.insert(
+        0,
+        ProjectItem::Manual(ManualSection {
+            title: "Guides",
+            pages: vec![
+                ManualPage {
+                    title: "Start",
+                    route: &start_route,
+                    selection: &start,
+                },
+                ManualPage {
+                    title: "Checklist",
+                    route: &checklist_route,
+                    selection: &checklist,
+                },
+            ],
+        }),
+    );
+    let projects = [owner];
     let public_base = "https://docs.example.test/".parse().unwrap();
     let identity = "https://example.test/#organization";
     let target: Target = serde_json::from_value(json!({
@@ -1013,6 +1121,25 @@ fn documentation_identity_uses_the_declared_publisher_and_description() {
             Limits::default(),
         )
         .unwrap();
+    let start = output.file(&"library/start.md".parse().unwrap()).unwrap();
+    let start = std::str::from_utf8(start).unwrap();
+    let mut frontmatter = start.lines();
+    assert_eq!(frontmatter.next(), Some("---"));
+    assert_eq!(frontmatter.next(), Some(r#"title: "Start""#));
+    let description = frontmatter
+        .next()
+        .unwrap()
+        .strip_prefix("description: ")
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<String>(description).unwrap(),
+        r#"Use the guide with library.open() and "verify" the result."#
+    );
+    assert_eq!(frontmatter.next(), Some("---"));
+    let checklist = output
+        .file(&"library/checklist.md".parse().unwrap())
+        .unwrap();
+    assert!(checklist.starts_with(b"---\ntitle: \"Checklist\"\n---\n\n"));
     let docs = output.file(&"docs.json".parse().unwrap()).unwrap();
     let config: Value = serde_json::from_slice(docs).unwrap();
     assert_eq!(config["name"], "Library");

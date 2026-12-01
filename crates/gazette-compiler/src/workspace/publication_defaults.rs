@@ -63,7 +63,7 @@ pub(super) fn validate_accounts(
         }));
     for (field, fields) in fields {
         if let Some(selection) = fields.get("accounts") {
-            let selection: Vec<Key> = decode(selection.clone())?;
+            let selection = decode::<Vec<super::AccountSelection>>(selection.clone())?;
             let inline = fields
                 .get("social")
                 .and_then(Value::as_object)

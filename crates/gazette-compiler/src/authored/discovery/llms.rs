@@ -331,15 +331,13 @@ impl SitePages<'_> {
                 let pages = navigation
                     .value()
                     .iter()
-                    .filter(|item| seen.insert(item.destination.clone()))
-                    .map(|item| {
-                        self.curated_page(discovery, &item.destination)
-                            .and_then(entry)
-                    })
+                    .filter_map(|item| item.destination.content_id())
+                    .filter(|id| seen.insert((*id).clone()))
+                    .map(|id| self.curated_page(discovery, id).and_then(entry))
                     .collect::<Result<Vec<_>, _>>()?;
                 if pages.is_empty() {
                     return Err(SitePagesError::Machine(
-                        "navigation llms coverage requires at least one destination",
+                        "navigation llms coverage requires at least one content destination",
                     ));
                 }
                 model.sections.push(LlmsReadingSection {

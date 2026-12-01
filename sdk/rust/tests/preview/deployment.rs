@@ -61,11 +61,13 @@ fn deployment_outputs_and_themed_404_use_the_same_native_preview_bytes() {
     );
     assert_eq!(tree.file(&".nojekyll".parse().unwrap()).unwrap(), b"");
     let base = urls[&key("site:one")].as_str();
+    // The policy names the production terms page, even when preview serves the file.
+    let policy = "https://one.example.invalid/pr%C3%A9fix/terms/";
     let robots = tree.file(&"robots.txt".parse().unwrap()).unwrap();
     assert_eq!(
         std::str::from_utf8(robots).unwrap(),
         format!(
-            "User-agent: *\nAllow: /\n\nUser-agent: TrainingBot\nDisallow: /\n\nSitemap: {base}sitemap.xml\n"
+            "# Terms of use: {policy}\n\nUser-agent: *\nAllow: /\n\nUser-agent: TrainingBot\nDisallow: /\n\nSitemap: {base}sitemap.xml\n"
         )
     );
     let manifest_bytes = tree.file(&"manifest.webmanifest".parse().unwrap()).unwrap();
@@ -73,8 +75,6 @@ fn deployment_outputs_and_themed_404_use_the_same_native_preview_bytes() {
     assert_eq!(manifest["scope"], base);
     assert_eq!(manifest["start_url"], base);
     assert_eq!(manifest["short_name"], "Preview");
-    // The policy names the production terms page, even when preview serves the file.
-    let policy = "https://one.example.invalid/pr%C3%A9fix/terms/";
     let tdm_bytes = tree
         .file(&".well-known/tdmrep.json".parse().unwrap())
         .unwrap();
@@ -129,6 +129,9 @@ fn deployment_outputs_and_themed_404_use_the_same_native_preview_bytes() {
     assert_eq!(response.status, 200);
     assert_eq!(response.content_type, "application/json");
     assert_eq!(response.body, tdm_bytes);
+    let response = super::response(&mut session, "site:one", "/pr%C3%A9fix/robots.txt");
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, robots);
     session.close();
 }
 
@@ -226,7 +229,7 @@ fn deployment_files_reserve_paths_and_charge_the_complete_tree() {
 
 #[test]
 fn omitted_or_unreserved_terms_emit_no_reservation_or_policy_discovery() {
-    for terms in ["", ",terms={path='/terms/'}"] {
+    for (terms, has_terms) in [("", false), (",terms={path='/terms/'}", true)] {
         let fixture = fixture_with(terms);
         let inputs = fixture.acquire(&SITES[..1]);
         let rendered = render_using(&inputs, false, None);
@@ -236,6 +239,18 @@ fn omitted_or_unreserved_terms_emit_no_reservation_or_policy_discovery() {
             .unwrap()
             .site()
             .output();
+        let robots = tree.file(&"robots.txt".parse().unwrap()).unwrap();
+        let robots = std::str::from_utf8(robots).unwrap();
+        let expected_terms =
+            has_terms.then_some("# Terms of use: https://one.example.invalid/pr%C3%A9fix/terms/");
+        assert_eq!(
+            robots
+                .lines()
+                .filter(|line| line.starts_with("# Terms of use:"))
+                .collect::<Vec<_>>(),
+            expected_terms.into_iter().collect::<Vec<_>>(),
+            "{terms}: {robots}"
+        );
         assert!(
             tree.file(&".well-known/tdmrep.json".parse().unwrap())
                 .is_none(),

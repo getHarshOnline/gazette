@@ -331,7 +331,7 @@ pub(crate) fn assemble(
     }
     let configuration = configuration::encode(&config, groups, output.file_ceiling())?;
     output.add_owned("docs.json", configuration)?;
-    let output = output.finish()?;
+    let output = output.finish(config.public_base_url)?;
     let catalog = site_links.validate_catalog(&output, catalog_limits)?;
     Ok(gazette_core::documentation::TargetAssembly {
         output,

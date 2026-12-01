@@ -181,11 +181,13 @@ fn menus_share_public_and_preview_crossings_with_destination_presentation() {
     assert_eq!(chrome.footer[0].key, Some(&key("theme:credit")));
     assert!(chrome.navigation[0].key.is_none());
     assert_eq!(
-        chrome.footer[0].destination.route.url,
+        chrome.footer[0].destination.content().unwrap().route.url,
         "https://b.test/mount/remote/"
     );
     let presentation = chrome.footer[0]
         .destination
+        .content()
+        .unwrap()
         .content
         .presentation
         .as_ref()
@@ -210,16 +212,28 @@ fn menus_share_public_and_preview_crossings_with_destination_presentation() {
         .unwrap();
     let chrome = local.site_chrome(&key("site:a")).unwrap().unwrap();
     assert_eq!(
-        chrome.navigation[0].destination.route.url,
+        chrome.navigation[0]
+            .destination
+            .content()
+            .unwrap()
+            .route
+            .url,
         "http://127.0.0.1:4311/mount/remote/"
     );
     assert_eq!(
-        chrome.footer[0].destination.route.url,
-        chrome.navigation[0].destination.route.url
+        chrome.footer[0].destination.content().unwrap().route.url,
+        chrome.navigation[0]
+            .destination
+            .content()
+            .unwrap()
+            .route
+            .url
     );
     assert_eq!(
         chrome.footer[0]
             .destination
+            .content()
+            .unwrap()
             .content
             .presentation
             .as_ref()
@@ -228,6 +242,42 @@ fn menus_share_public_and_preview_crossings_with_destination_presentation() {
             .as_str(),
         "theme:remote"
     );
+}
+
+#[test]
+fn chrome_external_links_keep_their_exact_address_in_native_and_preview_contexts() {
+    let external = "https://updates.test/register?source=menu#signup";
+    let workspace = workspace(&format!(
+        "navigation=[{{label='Remote docs',destination='content:remote'}},{{label='Subscribe',destination={{kind='external',url='{external}'}}}}]\n\
+         footer=[{{key='theme:subscribe',label='Subscribe',destination={{kind='external',url='{external}'}}}}]"
+    ));
+    let files = files(true);
+    let corpus = parse(&files, Default::default());
+    let address = "http://127.0.0.1:4311/mount/";
+    for (base, native) in [
+        (None, "https://b.test/mount/remote/"),
+        (Some(address), "http://127.0.0.1:4311/mount/remote/"),
+    ] {
+        let resolved = authored::resolve(&workspace, &corpus, Default::default()).unwrap();
+        let resolved = match base {
+            Some(base) => resolved
+                .with_preview_urls(BTreeMap::from([(key("site:b"), base.parse().unwrap())]))
+                .unwrap(),
+            None => resolved,
+        };
+        let chrome = resolved.site_chrome(&key("site:a")).unwrap().unwrap();
+        let value = serde_json::to_value(chrome).unwrap();
+        assert_eq!(
+            value["navigation"][0]["destination"]["route"]["url"],
+            native
+        );
+        for entry in [&value["navigation"][1], &value["footer"][0]] {
+            assert_eq!(
+                entry["destination"],
+                serde_json::json!({"kind":"external","url":external})
+            );
+        }
+    }
 }
 
 #[test]

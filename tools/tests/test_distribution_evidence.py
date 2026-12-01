@@ -153,7 +153,7 @@ class ProductNotice(unittest.TestCase):
         product = {"name": "Gazette", "version": "0.1.0", "license": "AGPL-3.0-or-later",
                    "exceptions": [{"role": "browser modules", "paths": ["sdk/a", "sdk/b"], "license": "Apache-2.0"}]}
         notice = distribution.notice_text(product)
-        self.assertIn("under AGPL-3.0-or-later in its root package manifest", notice.replace("\n", " "))
+        self.assertIn("Gazette is licensed under AGPL-3.0-or-later.", notice)
         self.assertIn("The browser modules under sdk/a/ and sdk/b/ are licensed under Apache-2.0 instead", notice.replace("\n", " "))
 
     def test_a_product_without_exceptions_keeps_its_single_licence(self):
@@ -165,13 +165,14 @@ class ProductNotice(unittest.TestCase):
                    "copyright": "2026 Example Owner", "author": "A. Writer"}
         notice = distribution.notice_text(product)
         self.assertTrue(notice.startswith(
-            "Gazette\nCopyright © 2026 Example Owner.\nAuthor and originator: A. Writer.\n\nThis repository"))
+            "Gazette\nCopyright © 2026 Example Owner.\nAuthor and originator: A. Writer.\n\nGazette is licensed"))
         bare = distribution.notice_text({"name": "Gazette", "version": "0.1.0", "license": "AGPL-3.0-or-later"})
-        self.assertTrue(bare.startswith("Gazette\n\nThis repository"))
+        self.assertTrue(bare.startswith("Gazette\n\nGazette is licensed"))
 
     def test_held_root_notice_matches_the_configuration(self):
         root = Path(__file__).resolve().parents[2]
-        config = distribution.tomllib.load((root / "tools/distribution-evidence.toml").open("rb"))
+        with (root / "tools/distribution-evidence.toml").open("rb") as stream:
+            config = distribution.tomllib.load(stream)
         self.assertEqual((root / "NOTICE").read_text(), distribution.notice_text(config["product"]))
 
 if __name__ == "__main__":

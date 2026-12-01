@@ -213,11 +213,9 @@ fn site_chrome_resolves_ordered_cross_site_and_no_script_page_destinations() {
             .map(String::as_str),
         Some("A deliberate opening note")
     );
-    assert_eq!(chrome.navigation[0].destination.content.site, key("site:b"));
-    assert_eq!(
-        chrome.navigation[0].destination.route.canonical_url,
-        "https://b.test/remote/"
-    );
+    let destination = chrome.navigation[0].destination.content().unwrap();
+    assert_eq!(destination.content.site, key("site:b"));
+    assert_eq!(destination.route.canonical_url, "https://b.test/remote/");
     let fallback = chrome
         .shell
         .search

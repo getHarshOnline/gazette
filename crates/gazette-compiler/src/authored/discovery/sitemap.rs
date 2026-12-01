@@ -2,7 +2,11 @@
 
 use super::{SitePages, SitePagesError, bounded};
 use gazette_core::{
-    publication::routing::RoutePath,
+    publication::{
+        Key,
+        content::{ContentKind, ContentNode, EditorialDate},
+        routing::RoutePath,
+    },
     source::{CapturedSource, Content, EntryPath, InventoryBuilder, Limits, Sha256Digest},
 };
 use quick_xml::{
@@ -10,6 +14,7 @@ use quick_xml::{
     events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event},
 };
 use std::{
+    cmp::Ordering,
     collections::BTreeMap,
     io::{self, Write},
     ops::Range,
@@ -18,13 +23,19 @@ use std::{
 const URLS: usize = 50_000;
 const BYTES: usize = 52_428_800;
 
+#[derive(Clone, Copy)]
+struct SitemapUrl<'a> {
+    url: &'a str,
+    modified: Option<&'a EditorialDate>,
+}
+
 pub(super) fn single(pages: &SitePages<'_>, maximum: usize) -> Result<Vec<u8>, SitePagesError> {
     let urls = urls(pages)?;
     if urls.len() > URLS {
         return Err(SitePagesError::Limit("sitemap URLs"));
     }
     for url in &urls {
-        check_url(url)?;
+        check_url(url.url)?;
     }
     document("urlset", "url", urls.into_iter(), maximum.min(BYTES))
 }
@@ -79,7 +90,10 @@ pub(super) fn assemble(
             &root,
             "sitemapindex",
             "sitemap",
-            paths.iter().map(|(_, url)| url.as_str()),
+            paths.iter().map(|(_, url)| SitemapUrl {
+                url,
+                modified: None,
+            }),
             maximum,
         )?;
         insert(&mut builder, &mut files, root, index)?;
@@ -98,7 +112,8 @@ pub(super) fn assemble(
     CapturedSource::from_parts(builder.finish(), files).map_err(SitePagesError::Output)
 }
 
-fn urls<'a>(pages: &'a SitePages<'_>) -> Result<Vec<&'a str>, SitePagesError> {
+fn urls<'a>(pages: &'a SitePages<'_>) -> Result<Vec<SitemapUrl<'a>>, SitePagesError> {
+    let dates = container_dates(pages);
     let mut urls: Vec<_> = pages
         .pages
         .iter()
@@ -108,15 +123,86 @@ fn urls<'a>(pages: &'a SitePages<'_>) -> Result<Vec<&'a str>, SitePagesError> {
                 .as_ref()
                 .is_none_or(|route| route.canonical.is_none())
         })
-        .map(|page| page.route.canonical_url.as_str())
-        .chain(pages.taxonomies.iter().map(|listing| listing.url.as_str()))
-        .chain(pages.listing_pages.iter().map(String::as_str))
+        .map(|page| {
+            let url = page.route.canonical_url.as_str();
+            let own = dates
+                .get(&page.node.id)
+                .copied()
+                .flatten()
+                .or(page.node.modified.as_ref());
+            SitemapUrl {
+                url,
+                modified: newest(own, pages.listing_pages.get(url)),
+            }
+        })
+        .chain(pages.taxonomies.iter().map(|listing| SitemapUrl {
+            url: &listing.url,
+            modified: None,
+        }))
         .collect();
-    urls.sort_unstable();
-    if urls.windows(2).any(|pair| pair[0] == pair[1]) {
+    urls.sort_unstable_by_key(|entry| entry.url);
+    if urls.windows(2).any(|pair| pair[0].url == pair[1].url) {
         return Err(SitePagesError::Collision);
     }
     Ok(urls)
+}
+
+// Each structural node is folded once, after its children. Explicit stack frames
+// keep deeply nested collections independent of the call stack.
+fn container_dates<'a>(pages: &'a SitePages<'_>) -> BTreeMap<&'a Key, Option<&'a EditorialDate>> {
+    let graph = pages.owner.graph();
+    let mut dates = BTreeMap::new();
+    let mut pending: Vec<(&ContentNode, Option<Vec<&ContentNode>>)> = Vec::new();
+    for page in &pages.pages {
+        if !matches!(
+            page.node.structure,
+            ContentKind::Collection { .. } | ContentKind::Journey { .. }
+        ) {
+            continue;
+        }
+        pending.push((page.node, None));
+        while let Some((node, children)) = pending.pop() {
+            if dates.contains_key(&node.id) {
+                continue;
+            }
+            let modified = node.modified.as_ref();
+            if let Some(children) = children {
+                let latest = children
+                    .into_iter()
+                    .fold(modified, |latest, child| newest(latest, dates[&child.id]));
+                dates.insert(&node.id, latest);
+            } else {
+                let children = graph.editorial_children(&node.id);
+                if children.is_empty() {
+                    dates.insert(&node.id, modified);
+                    continue;
+                }
+                let continuation = pending.len();
+                pending.push((node, None));
+                pending.extend(children.iter().map(|child| (*child, None)));
+                pending[continuation].1 = Some(children);
+            }
+        }
+    }
+    dates
+}
+
+pub(super) fn newest<'a>(
+    left: Option<&'a EditorialDate>,
+    right: Option<&'a EditorialDate>,
+) -> Option<&'a EditorialDate> {
+    match (left, right) {
+        (Some(left), Some(right)) => {
+            let order = left.chronological_cmp(right).unwrap_or_else(|| {
+                // Compare the UTC day when only one date has a time. Prefer
+                // known precision on the same day without assigning a time.
+                crate::authored::listings::editorial_day_order(left, right)
+                    .then_with(|| left.is_date_only().cmp(&right.is_date_only()).reverse())
+            });
+            Some(if order == Ordering::Less { right } else { left })
+        }
+        (left, right) => left.or(right),
+    }
 }
 
 fn check_url(url: &str) -> Result<(), SitePagesError> {
@@ -127,7 +213,7 @@ fn check_url(url: &str) -> Result<(), SitePagesError> {
 }
 
 fn partition(
-    urls: &[&str],
+    urls: &[SitemapUrl<'_>],
     count: usize,
     maximum: usize,
     entries: usize,
@@ -138,9 +224,9 @@ fn partition(
     let mut start = 0;
     let mut ranges = Vec::new();
     for (index, url) in urls.iter().enumerate() {
-        check_url(url)?;
+        check_url(url.url)?;
         let entry = bounded(maximum, "sitemap entry bytes", |output| {
-            location(&mut Writer::new(output), "url", url)
+            location(&mut Writer::new(output), "url", *url)
         })?
         .len();
         if entry > maximum.saturating_sub(framing) {
@@ -165,7 +251,7 @@ fn emission<'a>(
     path: &EntryPath,
     root: &'static str,
     item: &'static str,
-    urls: impl Iterator<Item = &'a str>,
+    urls: impl Iterator<Item = SitemapUrl<'a>>,
     maximum: usize,
 ) -> Result<Vec<u8>, SitePagesError> {
     builder.check_path(path).map_err(SitePagesError::Output)?;
@@ -185,7 +271,7 @@ fn emission<'a>(
 fn document<'a>(
     root: &'static str,
     item: &'static str,
-    urls: impl Iterator<Item = &'a str>,
+    urls: impl Iterator<Item = SitemapUrl<'a>>,
     maximum: usize,
 ) -> Result<Vec<u8>, SitePagesError> {
     bounded(maximum, "sitemap bytes", |output| {
@@ -201,11 +287,16 @@ fn document<'a>(
     })
 }
 
-fn location(xml: &mut Writer<impl Write>, item: &str, url: &str) -> io::Result<()> {
+fn location(xml: &mut Writer<impl Write>, item: &str, entry: SitemapUrl<'_>) -> io::Result<()> {
     xml.write_event(Event::Start(BytesStart::new(item)))?;
     xml.write_event(Event::Start(BytesStart::new("loc")))?;
-    xml.write_event(Event::Text(BytesText::new(url)))?;
+    xml.write_event(Event::Text(BytesText::new(entry.url)))?;
     xml.write_event(Event::End(BytesEnd::new("loc")))?;
+    if let Some(modified) = entry.modified {
+        xml.write_event(Event::Start(BytesStart::new("lastmod")))?;
+        xml.write_event(Event::Text(BytesText::new(modified.authored())))?;
+        xml.write_event(Event::End(BytesEnd::new("lastmod")))?;
+    }
     xml.write_event(Event::End(BytesEnd::new(item)))
 }
 

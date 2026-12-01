@@ -27,6 +27,8 @@ pub enum PublicationScope {
     Publisher(Key),
     /// Selected account supplying a profile field; ownership is a separate declaration.
     Account(Key),
+    /// Owner of the selected legal source or rights address.
+    LegalPair(Key),
     /// Explicit publication override for this site.
     Site(Key),
 }
@@ -36,7 +38,7 @@ pub enum PublicationScope {
 pub struct PublicationFieldOrigin {
     /// Receiving site.
     pub site: Key,
-    /// Site, publisher, workspace default or selected account supplying this value.
+    /// Declaration supplying the value through the resolved publication settings.
     pub scope: PublicationScope,
     /// Named document for a modular workspace; absent for supplied single-document input.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,17 +77,69 @@ pub(super) fn origin<'a, 's: 'a>(
         return Err(OriginError::NoExplicitField);
     }
     let documents: Vec<_> = documents.into_iter().collect();
-    if let [
-        PathSegment::Key(social),
-        PathSegment::Key(platform),
-        PathSegment::Key(field),
-    ] = query.path.as_slice()
-        && social == "social"
-        && let Some(account) = publication
+    let legal_field = match query.path.as_slice() {
+        [PathSegment::Key(contacts), PathSegment::Key(rights)]
+            if contacts == "contacts" && rights == "rights" =>
+        {
+            Some(vec![key("rights")])
+        }
+        [
+            PathSegment::Key(legal),
+            PathSegment::Index(index),
+            PathSegment::Key(field),
+        ] if legal == "legal" && *index < 2 => {
+            let kind = ["terms", "privacy"][*index];
+            match field.as_str() {
+                "source" => Some(vec![key("source")]),
+                "entry" | "source_content" => Some(vec![key(kind), key(field)]),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    if let Some(pair) = &publication.legal_pair
+        && let Some(legal_field) = legal_field
+    {
+        for (document, syntax) in &documents {
+            let source: Value = syntax
+                .deserialize()
+                .map_err(|_| OriginError::NoExplicitField)?;
+            for (index, declared) in array(&source, "legal_pairs").iter().enumerate() {
+                if declared.get("owner").and_then(Value::as_str) != Some(pair.owner.as_str()) {
+                    continue;
+                }
+                let mut path = vec![key("legal_pairs"), PathSegment::Index(index)];
+                path.extend(legal_field);
+                let span = syntax.span_at(&path).ok_or(OriginError::NoExplicitField)?;
+                return Ok(PublicationFieldOrigin {
+                    site: site.id.clone(),
+                    scope: PublicationScope::LegalPair(pair.owner.clone()),
+                    document: document.cloned(),
+                    source_sha256: Sha256Digest::of(syntax.source().as_bytes()),
+                    path,
+                    span,
+                    value,
+                });
+            }
+        }
+        return Err(OriginError::NoExplicitField);
+    }
+    let selected_account = match query.path.as_slice() {
+        [
+            PathSegment::Key(social),
+            PathSegment::Key(platform),
+            PathSegment::Key(field),
+        ] if social == "social" => publication
             .accounts
             .iter()
-            .filter_map(|id| workspace.account(id))
-            .find(|account| &account.platform == platform)
+            .enumerate()
+            .filter_map(|(index, selection)| Some((index, workspace.account(selection.id())?)))
+            .find(|(_, account)| &account.platform == platform)
+            .map(|(index, account)| (index, account, field)),
+        _ => None,
+    };
+    if let Some((_, account, field)) = selected_account
+        && field != "shortcut"
     {
         for (document, syntax) in &documents {
             let source: Value = syntax
@@ -115,6 +169,23 @@ pub(super) fn origin<'a, 's: 'a>(
         }
         return Err(OriginError::NoExplicitField);
     }
+    let authored_field = selected_account.map_or_else(
+        || match query.path.as_slice() {
+            [
+                PathSegment::Key(machine),
+                PathSegment::Key(terms),
+                PathSegment::Key(path),
+            ] if publication.legal_pair.is_some()
+                && machine == "machine"
+                && terms == "terms"
+                && path == "path" =>
+            {
+                vec![key("legal_pair"), key("terms"), key("route")]
+            }
+            _ => query.path.clone(),
+        },
+        |(index, _, _)| vec![key("accounts"), PathSegment::Index(index), key("shortcut")],
+    );
     let mut winner = None;
     let mut rank = 0;
     for (document, syntax) in documents {
@@ -171,7 +242,7 @@ pub(super) fn origin<'a, 's: 'a>(
                 continue;
             }
             let flat = matches!(path.first(), Some(PathSegment::Key(name)) if name == "sites");
-            let mut field = query.path.clone();
+            let mut field = authored_field.clone();
             if flat && field.len() == 1 {
                 let alias = match &field[0] {
                     PathSegment::Key(name) if name == "public_base_url" => Some("domain"),

@@ -39,8 +39,9 @@ impl Drop for NativeFixture {
     }
 }
 
-// Obtain the sealed receipt from its real native operation. A large configured
-// brand label makes the original report large without thousands of native files.
+// Obtain the sealed receipt from its real native operation. The report retains
+// the large unselected brand name in the complete compilation. The selected
+// brand has a short name so its reading guide stays within the target limit.
 fn large_native_receipt() -> (NativeFixture, gazette_sdk::build::DocumentationReceipt) {
     use gazette_sdk::{build, source};
     use std::{
@@ -90,7 +91,7 @@ fn large_native_receipt() -> (NativeFixture, gazette_sdk::build::DocumentationRe
         source::Sha256Digest::of(b"preview-receipt/1\n")
     );
     let mut workspace = format!(
-        "[build]\nsites=['site:one']\nlocal_drafts='include'\n[composition]\ntheme={{package='theme:one'}}\n[[principals]]\nid='owner:one'\nkind='person'\n[[sites]]\nid='site:one'\npublisher='owner:one'\ndeployable=false\n[[brands]]\nid='brand:one'\nname='{}'\n[[brands.publications]]\nsite='site:one'\npublic_base_url='https://one.example/'\nauthored=[{{source='source:content',target='content'}}]\ndocumentation_repository={{name='docs',path='/not-opened/docs',public_base_url='https://docs.example/',build={{target={{kind='mintlify',theme='mint',primary_color='#123456'}},modules=[{{project='project:library',slug='library',title='Library',manual={{source='source:docs'}},navigation=[{{kind='manual',title='Start',pages=[{{title='Start',route='library/start',input={{kind='file',path='start.md'}}}}]}},{{kind='reference',slug='reference',title='Reference',{generated}}}]}}]}}}}\n[[projects]]\nid='project:library'\nlifecycle='active'\nvisibility='public'\navailability='available'\n",
+        "[build]\nsites=['site:one']\nlocal_drafts='include'\n[composition]\ntheme={{package='theme:one'}}\n[[principals]]\nid='owner:one'\nkind='person'\n[[sites]]\nid='site:one'\npublisher='owner:one'\ndeployable=false\n[[brands]]\nid='brand:one'\nname='One'\n[[brands.publications]]\nsite='site:one'\npublic_base_url='https://one.example/'\nauthored=[{{source='source:content',target='content'}}]\ndocumentation_repository={{name='docs',path='/not-opened/docs',public_base_url='https://docs.example/',build={{target={{kind='mintlify',theme='mint',primary_color='#123456'}},modules=[{{project='project:library',slug='library',title='Library',manual={{source='source:docs'}},navigation=[{{kind='manual',title='Start',pages=[{{title='Start',route='library/start',input={{kind='file',path='start.md'}}}}]}},{{kind='reference',slug='reference',title='Reference',{generated}}}]}}]}}}}\n[[projects]]\nid='project:library'\nlifecycle='active'\nvisibility='public'\navailability='available'\n[[brands]]\nid='brand:unselected'\nname='{}'\n",
         "x".repeat((1 << 20) + 1)
     );
     for name in ["content", "docs", "theme"] {

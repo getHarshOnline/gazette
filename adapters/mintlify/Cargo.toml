@@ -7,6 +7,9 @@ publish.workspace = true
 license.workspace = true
 description = "Assembles a Mintlify documentation repository from authored manual pages and generated reference."
 
+[package.metadata.gazette]
+source-inputs = ["vendor/katex-0.16.47"]
+
 [lints]
 workspace = true
 

@@ -14,10 +14,16 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 /// Calendar validation uses Chrono; no clock or timezone database is consulted.
 /// Serialization preserves date-only precision and nonzero offsets, normalizes
 /// zero offsets to `Z`, and uses zero, three, six or nine fractional digits without
-/// losing nanoseconds. The retained source AST, not this value, owns original spelling.
-#[derive(Clone, Debug, PartialEq, Eq, schemars::JsonSchema)]
+/// losing nanoseconds. The original spelling is available for publication outputs.
+#[derive(Clone, Debug, Eq, schemars::JsonSchema)]
 #[schemars(with = "String")]
-pub struct EditorialDate(Value);
+pub struct EditorialDate(Value, String);
+
+impl PartialEq for EditorialDate {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
 
 #[derive(Clone, Debug, Eq)]
 enum Value {
@@ -52,6 +58,11 @@ impl fmt::Display for EditorialDateError {
 impl std::error::Error for EditorialDateError {}
 
 impl EditorialDate {
+    /// The original, validated date or timestamp spelling.
+    pub fn authored(&self) -> &str {
+        &self.1
+    }
+
     /// Borrow the authored calendar date; a timestamp does not become a date-only value.
     pub fn as_date(&self) -> Option<&NaiveDate> {
         match &self.0 {
@@ -113,7 +124,7 @@ impl FromStr for EditorialDate {
         if year < 1 || offset.unsigned_abs() > 14 * 60 * 60 {
             return Err(EditorialDateError);
         }
-        Ok(Self(parsed))
+        Ok(Self(parsed, value.to_owned()))
     }
 }
 

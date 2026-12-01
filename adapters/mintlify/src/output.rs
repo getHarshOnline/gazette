@@ -1,6 +1,7 @@
 //! One bounded target-tree builder, shared by file and directory formats.
 
 use crate::Error;
+use gazette_core::publication::routing::PublicBaseUrl;
 use gazette_core::source::{
     CapturedSource, Content, EntryPath, InventoryBuilder, Limits, Sha256Digest,
 };
@@ -12,15 +13,31 @@ use std::path::PathBuf;
 #[path = "../tests/internal/output.rs"]
 mod tests;
 
-/// Target-owned title metadata; authored frontmatter is never admitted here.
-pub(super) fn titled_markdown(title: &str, body: &str) -> Result<String, Error> {
+/// Target-owned title and optional description metadata. Authored frontmatter is inadmissible.
+pub(super) fn titled_markdown(
+    title: &str,
+    description: Option<&str>,
+    body: &str,
+) -> Result<String, Error> {
     let title = serde_json::to_string(title)?;
-    Ok(format!("---\ntitle: {title}\n---\n\n{body}"))
+    let mut output = format!("---\ntitle: {title}\n");
+    if let Some(description) = description {
+        let description = serde_json::to_string(description)?;
+        output.push_str(&format!("description: {description}\n"));
+    }
+    output.push_str("---\n\n");
+    output.push_str(body);
+    Ok(output)
 }
 
 /// Read only the exact scalar envelope emitted above from retained target bytes.
 pub(super) fn native_markdown_title(source: &str) -> Option<String> {
-    let (title, body) = source.strip_prefix("---\ntitle: ")?.split_once('\n')?;
+    let (title, mut body) = source.strip_prefix("---\ntitle: ")?.split_once('\n')?;
+    if let Some(line) = body.strip_prefix("description: ") {
+        let (description, remainder) = line.split_once('\n')?;
+        serde_json::from_str::<String>(description).ok()?;
+        body = remainder;
+    }
     body.starts_with("---\n\n")
         .then(|| serde_json::from_str(title).ok())
         .flatten()
@@ -198,11 +215,11 @@ impl Output {
         Ok(())
     }
 
-    pub(super) fn finish(mut self) -> Result<CapturedSource, Error> {
-        self.add(
-            "gazette-provider-math.css",
-            include_bytes!("provider-math.css"),
-        )?;
+    pub(super) fn finish(
+        mut self,
+        public_base: Option<&PublicBaseUrl>,
+    ) -> Result<CapturedSource, Error> {
+        crate::provider_math::add(&mut self, public_base)?;
         if self.fragment_navigation {
             self.add(
                 "gazette-layout-navigation.js",

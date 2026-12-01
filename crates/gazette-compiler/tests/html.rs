@@ -51,11 +51,45 @@ fn inert_navigation_and_folder_svg_preserve_decoded_attributes_and_accessible_te
 }
 
 #[test]
+fn footer_svg_paint_and_atom_geometry_reach_the_disclosure_consumer() {
+    let input = concat!(
+        "<svg viewBox='0 0 16 16' fill='currentColor' aria-hidden='true' focusable='false'>",
+        "<g fill='none' stroke='&#99;urrentColor'>",
+        "<ellipse cx='8' cy='8' rx='7.25' ry='3'/>",
+        "<ellipse cx='8' cy='8' rx='7.25' ry='3' transform='rotate(60 8 8)'/>",
+        "<ellipse cx='8' cy='8' rx='7.25' ry='3' transform='rotate(120 8 8)'/>",
+        "</g><circle cx='8' cy='8' r='1'/></svg><p>footer</p>",
+    );
+    let mut expected = [
+        "0 0 16 16",
+        "currentColor",
+        "true",
+        "false",
+        "none",
+        "currentColor",
+    ]
+    .into_iter()
+    .map(|value| observed(TextKind::Attribute, value))
+    .collect::<Vec<_>>();
+    for transform in [None, Some("rotate(60 8 8)"), Some("rotate(120 8 8)")] {
+        expected.extend(["8", "8", "7.25", "3"].map(|value| observed(TextKind::Attribute, value)));
+        expected.extend(transform.map(|value| observed(TextKind::Attribute, value)));
+    }
+    expected.extend(["8", "8", "1"].map(|value| observed(TextKind::Attribute, value)));
+    expected.push(observed(TextKind::Text, "footer"));
+    assert_eq!(
+        inspect(input.as_bytes(), Limits::default()).expect("finite footer SVG"),
+        expected
+    );
+}
+
+#[test]
 fn svg_active_attributes_foreign_markup_and_unfinished_structure_fail_closed() {
     for source in [
         "<svg onload='x()'/>",
         "<svg style='color:red'/>",
         "<svg fill='url(private)'/>",
+        "<svg focusable='true'/>",
         "<svg xmlns='other'/>",
         "<svg xmlns:xlink='http://www.w3.org/1999/xlink'/>",
         "<svg><path href='private'/></svg>",
@@ -76,6 +110,17 @@ fn svg_active_attributes_foreign_markup_and_unfinished_structure_fail_closed() {
         "<svg><animate attributeName='d'/></svg>",
         "<svg><set attributeName='d'/></svg>",
         "<svg><g><path/></g></svg>",
+        "<svg><g><g/></g></svg>",
+        "<svg><g stroke='url(private)'/></svg>",
+        "<svg><g style='color:red'/></svg>",
+        "<svg><g><ellipse/></svg>",
+        "<svg><g><ellipse></g></ellipse></svg>",
+        "<svg><ellipse cx='var(private)'/></svg>",
+        "<svg><ellipse transform='translate(60 8)'/></svg>",
+        "<svg><ellipse transform='rotate(60 8)'/></svg>",
+        "<svg><ellipse transform='rotate(60 8 8) rotate(60)'/></svg>",
+        "<svg><ellipse transform='rotate(1e999)'/></svg>",
+        "<svg><circle r='1px'/></svg>",
         "<svg><svg/></svg>",
         "<svg><path><path/></path></svg>",
         "<svg><path>private</path></svg>",

@@ -287,6 +287,7 @@ fn reading_guide_uses_navigation_order_and_authored_descriptions() {
             "id='site:home'\npublisher",
             "id='site:home'\ncomposition={navigation=[\
              {label='Last',destination='content:last'},\
+             {label='Newsletter',destination={kind='external',url='https://outside.test/news/'}},\
              {label='First',destination='content:first'},\
              {label='Again',destination='content:last'}]}\npublisher",
         ),

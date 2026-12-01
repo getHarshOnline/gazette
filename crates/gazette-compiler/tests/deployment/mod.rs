@@ -135,7 +135,7 @@ fn terms_inherit_and_resolve_beneath_the_production_base() {
         .unwrap();
     let terms = publication.machine.terms.as_ref().unwrap();
     assert!(!terms.tdm_reservation);
-    assert_eq!(terms.path, "/terms/");
+    assert_eq!(terms.path.as_deref(), Some("/terms/"));
     let omitted = gazette_compiler::workspace::compile(CONFIG, Default::default()).unwrap();
     let publication = omitted
         .workspace

@@ -1,6 +1,8 @@
 //! Typed selection inheritance; discovery cannot replace a selected provider.
 
-use super::{Diagnostic, Error, Key, PluginPackageBinding, Site, ThemePackageBinding};
+use super::{
+    Diagnostic, Error, HttpsAddress, Key, PluginPackageBinding, Site, ThemePackageBinding,
+};
 use crate::theme_package::ThemePackageId;
 use gazette_core::{
     plugin::PluginPackageId,
@@ -49,6 +51,9 @@ pub struct Composition {
         deserialize_with = "optional_destinations"
     )]
     pub footer: Option<Vec<NavigationEntry>>,
+    /// Common footer credit and legal links for sites selecting a legal pair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_footer: Option<LegalFooter>,
     /// Page invitations selected independently from navigation and footer destinations.
     #[serde(default)]
     pub invitations: BTreeMap<Key, InvitationSelection>,
@@ -63,7 +68,50 @@ pub struct Composition {
     pub resources: BTreeMap<ResourceId, ResourceSelection>,
 }
 
-/// One ordered site-navigation label bound to an existing Gazette content identity.
+/// Common labels and credit surrounding a paired site's own footer links.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LegalFooter {
+    /// Optional credit before the site's own selected links.
+    pub credit: Option<NavigationEntry>,
+    /// Privacy link label and optional Theme key.
+    pub privacy: LegalFooterLabel,
+    /// Terms link label and optional Theme key.
+    pub terms: LegalFooterLabel,
+}
+
+/// The workspace writes the link copy; the legal pair supplies its destination.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LegalFooterLabel {
+    /// Theme hook for a link whose copy can vary by workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
+    /// Visible label for the owner-held notice.
+    pub label: String,
+}
+
+impl LegalFooterLabel {
+    fn link(&self, binding: &super::LegalBinding) -> NavigationEntry {
+        NavigationEntry {
+            key: self.key.clone(),
+            label: self.label.clone(),
+            destination: NavigationDestination::Content(binding.id.clone()),
+        }
+    }
+}
+
+/// Effective common footer entries, separate from the authored site's footer array.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ResolvedLegalFooter {
+    /// Credit shown before the site's selected links.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<NavigationEntry>,
+    /// The selected Privacy and Terms links, in that order.
+    pub notices: [NavigationEntry; 2],
+}
+
+/// One ordered label and destination for the site menu or footer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NavigationEntry {
@@ -72,8 +120,53 @@ pub struct NavigationEntry {
     pub key: Option<Key>,
     /// Workspace-owned visible label; it never substitutes for destination title.
     pub label: String,
-    /// Existing content identity resolved through the shared content graph and route table.
-    pub destination: Key,
+    /// Existing content identity or explicit HTTPS destination.
+    pub destination: NavigationDestination,
+}
+
+/// A content reference or an explicitly declared external link.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum NavigationDestination {
+    /// Resolve a native content identity through the shared graph and route table.
+    Content(Key),
+    /// Use a validated external HTTPS address as declared.
+    External(ExternalNavigationDestination),
+}
+
+impl NavigationDestination {
+    /// Select native content for operations that require a Gazette page.
+    pub fn content_id(&self) -> Option<&Key> {
+        match self {
+            Self::Content(id) => Some(id),
+            Self::External(_) => None,
+        }
+    }
+
+    fn retained_text(&self) -> &str {
+        match self {
+            Self::Content(id) => id.as_str(),
+            Self::External(destination) => destination.url.as_str(),
+        }
+    }
+}
+
+/// An ordinary reader link to an independently served address.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExternalNavigationDestination {
+    /// The explicit destination kind in configuration and Theme context.
+    pub kind: ExternalNavigationKind,
+    /// Exact validated link address.
+    pub url: HttpsAddress,
+}
+
+/// Discriminator for an external menu or footer link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExternalNavigationKind {
+    /// An absolute HTTPS link.
+    External,
 }
 
 fn optional_destinations<'de, D: serde::Deserializer<'de>>(
@@ -260,6 +353,8 @@ pub struct ResolvedComposition {
     page_templates: Option<Selected<BTreeMap<Key, gazette_core::source::EntryPath>>>,
     navigation: Option<Selected<Vec<NavigationEntry>>>,
     footer: Option<Selected<Vec<NavigationEntry>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    legal_footer: Option<ResolvedLegalFooter>,
     invitations: BTreeMap<Key, Selected<InvitationSelection>>,
     capabilities: BTreeMap<CapabilityId, Selected<CapabilitySelection>>,
     plugins: BTreeMap<PluginPackageId, Selected<PluginSelection>>,
@@ -288,6 +383,10 @@ impl ResolvedComposition {
     /// Effective footer destinations, independently selected from navigation and chrome.
     pub fn footer(&self) -> Option<&Selected<Vec<NavigationEntry>>> {
         self.footer.as_ref()
+    }
+    /// Common credit and notices resolved against this site's legal pair.
+    pub fn legal_footer(&self) -> Option<&ResolvedLegalFooter> {
+        self.legal_footer.as_ref()
     }
     /// Page invitation policies, including explicit disabled selections.
     pub fn invitations(&self) -> &BTreeMap<Key, Selected<InvitationSelection>> {
@@ -387,9 +486,43 @@ pub(super) fn validate(
                     errors.push(Diagnostic {
                         code: "workspace_navigation_copy",
                         field: format!("{prefix}.{field}.label"),
-                        key: Some(entry.destination.clone()),
+                        key: entry
+                            .destination
+                            .content_id()
+                            .or(entry.key.as_ref())
+                            .cloned(),
                     });
                 }
+            }
+        }
+    }
+    if let Some(frame) = &composition.legal_footer {
+        let labels = frame
+            .credit
+            .iter()
+            .map(|entry| (&entry.key, &entry.label))
+            .chain([
+                (&frame.privacy.key, &frame.privacy.label),
+                (&frame.terms.key, &frame.terms.label),
+            ]);
+        let mut keys = std::collections::BTreeSet::new();
+        for (key, label) in labels {
+            if key
+                .as_ref()
+                .is_some_and(|key| !key.as_str().contains(':') || !keys.insert(key))
+            {
+                errors.push(Diagnostic {
+                    code: "workspace_navigation_key",
+                    field: format!("{prefix}.legal_footer.key"),
+                    key: key.clone(),
+                });
+            }
+            if invalid_copy(label) {
+                errors.push(Diagnostic {
+                    code: "workspace_navigation_copy",
+                    field: format!("{prefix}.legal_footer.label"),
+                    key: key.clone(),
+                });
             }
         }
     }
@@ -434,8 +567,15 @@ pub(super) fn validate(
 pub(super) fn resolve(
     defaults: &Composition,
     sites: &BTreeMap<Key, Site>,
+    brands: &BTreeMap<Key, super::Brand>,
     limits: crate::toml::Limits,
 ) -> Result<BTreeMap<Key, ResolvedComposition>, Error> {
+    let pairs: BTreeMap<_, _> = brands
+        .values()
+        .flat_map(|brand| &brand.publications)
+        .filter(|publication| publication.legal_pair.is_some())
+        .map(|publication| (&publication.site, publication.legal.as_slice()))
+        .collect();
     let mut result = BTreeMap::new();
     let mut used = 0usize;
     let mut text = 0usize;
@@ -540,6 +680,24 @@ pub(super) fn resolve(
             limits,
             (&mut used, &mut text),
         )?;
+        let common_footer = local
+            .legal_footer
+            .as_ref()
+            .or(defaults.legal_footer.as_ref());
+        let legal_footer = if let (Some(frame), Some([terms, privacy])) =
+            (common_footer, pairs.get(&site.id).copied())
+        {
+            let frame = ResolvedLegalFooter {
+                credit: frame.credit.clone(),
+                notices: [frame.privacy.link(privacy), frame.terms.link(terms)],
+            };
+            for entry in frame.credit.iter().chain(&frame.notices) {
+                charge_destination(entry, limits, &mut used, &mut text)?;
+            }
+            Some(frame)
+        } else {
+            None
+        };
         let mut capabilities = BTreeMap::new();
         // Each layer is ordered; the final map is globally sorted. The site
         // atom replaces the whole default; there is no field-by-field provider merge.
@@ -606,6 +764,7 @@ pub(super) fn resolve(
                 invitations,
                 navigation,
                 footer,
+                legal_footer,
                 capabilities,
                 plugins,
                 resources,
@@ -640,23 +799,7 @@ fn resolve_destinations(
                 "composition text bytes",
             )?;
             for entry in value {
-                charge(used, 1, limits.nodes, "composition selections")?;
-                if let Some(key) = &entry.key {
-                    charge(
-                        text,
-                        key.as_str().len(),
-                        limits.source_bytes,
-                        "composition text bytes",
-                    )?;
-                }
-                for value in [entry.label.as_str(), entry.destination.as_str()] {
-                    charge(
-                        text,
-                        value.len(),
-                        limits.source_bytes,
-                        "composition text bytes",
-                    )?;
-                }
+                charge_destination(entry, limits, used, text)?;
             }
             Ok(Selected {
                 value: value.clone(),
@@ -664,6 +807,29 @@ fn resolve_destinations(
             })
         })
         .transpose()
+}
+
+fn charge_destination(
+    entry: &NavigationEntry,
+    limits: crate::toml::Limits,
+    used: &mut usize,
+    text: &mut usize,
+) -> Result<(), Error> {
+    charge(used, 1, limits.nodes, "composition selections")?;
+    for value in entry
+        .key
+        .iter()
+        .map(Key::as_str)
+        .chain([entry.label.as_str(), entry.destination.retained_text()])
+    {
+        charge(
+            text,
+            value.len(),
+            limits.source_bytes,
+            "composition text bytes",
+        )?;
+    }
+    Ok(())
 }
 
 pub(super) fn validate_resolved(
@@ -680,6 +846,30 @@ pub(super) fn validate_resolved(
             field: format!("sites[{:?}].composition.chrome.regions", site.as_str()),
             key: None,
         });
+    }
+    if let Some(frame) = composition.legal_footer() {
+        let local = composition
+            .footer()
+            .map(|entries| entries.value().as_slice())
+            .unwrap_or_default();
+        let entries = frame.credit.iter().chain(local).chain(&frame.notices);
+        if entries.clone().count() > 256 {
+            errors.push(Diagnostic {
+                code: "workspace_navigation_limit",
+                field: format!("sites[{:?}].composition.footer", site.as_str()),
+                key: None,
+            });
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        for key in entries.filter_map(|entry| entry.key.as_ref()) {
+            if !keys.insert(key) {
+                errors.push(Diagnostic {
+                    code: "workspace_navigation_key",
+                    field: format!("sites[{:?}].composition.footer.key", site.as_str()),
+                    key: Some(key.clone()),
+                });
+            }
+        }
     }
     let selected = |package: &PluginPackageId| {
         matches!(

@@ -3,7 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{SitePages, SitePagesError};
-use crate::{authored::ListingPage, workspace::ListingOrder};
+use crate::{
+    authored::ListingPage,
+    workspace::{ListingOrder, ListingVariant},
+};
 
 impl SitePages<'_> {
     /// Join complete compiler-generated reading pages without inventing content identities.
@@ -39,7 +42,7 @@ impl SitePages<'_> {
             .map(|page| page.route.canonical_url.clone())
             .chain(self.taxonomies.iter().map(|page| page.url.clone()))
             .collect();
-        let mut continuation_urls = Vec::new();
+        let mut listing_dates = BTreeMap::new();
         for declaration in &self.publication.listings {
             let owner = self
                 .owner
@@ -50,6 +53,7 @@ impl SitePages<'_> {
             declaration
                 .validate_alternate()
                 .map_err(|_| SitePagesError::Listing)?;
+            let selected = self.pages.iter().any(|page| page.node.id == owner.id);
             let mut shared_total = None;
             for (variant, order, relative) in declaration.orders() {
                 let root = route
@@ -208,21 +212,23 @@ impl SitePages<'_> {
                             return Err(SitePagesError::Listing);
                         }
                     }
-                    if !page.is_primary()
-                        && self
-                            .pages
-                            .iter()
-                            .any(|selected| selected.node.id == owner.id)
-                    {
-                        if !urls.insert(page.url.clone()) {
-                            return Err(SitePagesError::Collision);
-                        }
-                        continuation_urls.push(page.url.clone());
+                    if !page.is_primary() && selected && !urls.insert(page.url.clone()) {
+                        return Err(SitePagesError::Collision);
+                    }
+                }
+                if variant == ListingVariant::Primary && selected {
+                    let modified = views
+                        .iter()
+                        .flat_map(|page| &page.items)
+                        .fold(None, |latest, item| {
+                            super::sitemap::newest(latest, item.modified.as_ref())
+                        });
+                    if let Some(modified) = modified {
+                        listing_dates.insert(views[0].url.clone(), modified.clone());
                     }
                 }
             }
         }
-        continuation_urls.sort_unstable();
         Ok(Self {
             owner: self.owner,
             name: self.name,
@@ -236,7 +242,7 @@ impl SitePages<'_> {
                     url: page.url.clone(),
                 })
                 .collect(),
-            listing_pages: continuation_urls,
+            listing_pages: listing_dates,
         })
     }
 }

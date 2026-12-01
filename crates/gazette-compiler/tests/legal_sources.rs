@@ -4,6 +4,7 @@ use gazette_compiler::{
     authored::{self, LegalSourceError},
     contracts,
     corpus::{File, Input, ParsedCorpus},
+    toml::PathSegment,
     workspace,
 };
 use gazette_core::{
@@ -449,6 +450,284 @@ const CONFIGURATION: &str = "\
 [[sites]]\nid='site:two'\npublisher='person:publisher'\ndeployable=false\n\
 [[sources]]\nid='source:legal'\nlocation={kind='filesystem',root='/private/legal-root-never-read'}\n\
 [[brands]]\nid='brand:one'\nname='One'\n";
+
+const LEGAL_PAIR: &str = "\
+[[legal_pairs]]\nowner='person:owner'\nsource='source:legal'\nrights='rights@legal.test'\n\
+terms={entry='terms.md',source_content='content:owner-terms'}\n\
+privacy={entry='privacy.md',source_content='content:owner-privacy'}\n";
+
+#[test]
+fn one_owner_pair_reuses_the_source_with_independent_pages_and_site_overrides() {
+    let root = "gazette.toml".parse().unwrap();
+    let registry = "legal.toml".parse().unwrap();
+    let config = format!(
+        "includes=['legal.toml']\n{CONFIGURATION}\n[[brands.publications]]\nsite='site:one'\npublic_base_url='https://one.test/'\n\
+        legal_pair={{owner='person:owner',terms={{aliases=['/tnc-policy/']}}}}\n\
+        [[brands.publications]]\nsite='site:two'\npublic_base_url='https://two.test/'\n\
+        legal_pair={{owner='person:owner',privacy={{id='content:legacy-privacy',route='/notices/privacy/'}}}}\n"
+    );
+    let legal = format!("[[principals]]\nid='person:owner'\nkind='person'\n{LEGAL_PAIR}");
+    let parsed = workspace::ParsedWorkspaceDocuments::parse(
+        &root,
+        [(&root, config.as_bytes()), (&registry, legal.as_bytes())],
+        Default::default(),
+    )
+    .unwrap();
+    let compiled = parsed.compilation();
+    for (site, privacy_id, privacy_route, terms_aliases) in [
+        (
+            "one",
+            "content:one-privacy",
+            "/privacy/",
+            vec!["/tnc-policy/"],
+        ),
+        ("two", "content:legacy-privacy", "/notices/privacy/", vec![]),
+    ] {
+        let id = key(&format!("site:{site}"));
+        let publication = compiled.workspace.publication_for(&id).unwrap();
+        let site = compiled.workspace.site(&id).unwrap();
+        assert_eq!(site.publisher, key("person:publisher"));
+        assert!(site.rights_holder.is_none());
+        assert_eq!(
+            publication.contacts.rights.as_deref(),
+            Some("rights@legal.test")
+        );
+        let [terms, privacy] = publication.legal.as_slice() else {
+            panic!("two independent legal pages");
+        };
+        assert_eq!(
+            terms.id,
+            key(&format!(
+                "content:{}-terms",
+                site.id.as_str().strip_prefix("site:").unwrap()
+            ))
+        );
+        assert_eq!(terms.route.as_str(), "/terms/");
+        assert_eq!(
+            terms
+                .aliases
+                .iter()
+                .map(|route| route.as_str())
+                .collect::<Vec<_>>(),
+            terms_aliases
+        );
+        assert_eq!(privacy.id, key(privacy_id));
+        assert_eq!(privacy.route.as_str(), privacy_route);
+        assert_eq!(privacy.source, terms.source);
+        assert_eq!(privacy.source_content, key("content:owner-privacy"));
+    }
+    for (path, literal) in [
+        (
+            vec![
+                PathSegment::Key("contacts".into()),
+                PathSegment::Key("rights".into()),
+            ],
+            "'rights@legal.test'",
+        ),
+        (
+            vec![
+                PathSegment::Key("legal".into()),
+                PathSegment::Index(1),
+                PathSegment::Key("entry".into()),
+            ],
+            "'privacy.md'",
+        ),
+    ] {
+        let origin = parsed
+            .publication_origin(&workspace::PublicationOriginQuery {
+                site: key("site:one"),
+                path,
+            })
+            .unwrap();
+        assert_eq!(origin.document.as_ref(), Some(&registry));
+        assert_eq!(
+            origin.scope,
+            workspace::PublicationScope::LegalPair(key("person:owner"))
+        );
+        assert_eq!(origin.span.slice(&legal), Some(literal));
+    }
+    let terms = source("");
+    let privacy = terms
+        .replace("content:owner-terms", "content:owner-privacy")
+        .replace("Terms of use", "Privacy");
+    let corpus = ParsedCorpus::parse(
+        compiled
+            .workspace
+            .legal_sources()
+            .filter(|binding| binding.site == &key("site:one"))
+            .map(|binding| {
+                let entry = &binding.legal_binding().unwrap().entry;
+                Input {
+                    path: binding.logical_path(entry).unwrap(),
+                    bytes: if entry.as_str() == "terms.md" {
+                        terms.as_bytes()
+                    } else {
+                        privacy.as_bytes()
+                    },
+                }
+            }),
+        Default::default(),
+        &gazette_adapter_markdown::Comrak,
+    )
+    .unwrap();
+    let resolved = authored::resolve(compiled, &corpus, Default::default()).unwrap();
+    let terms = resolved.content().route(&key("content:one-terms")).unwrap();
+    assert_eq!(terms.public_url, "https://one.test/terms/");
+    assert_eq!(terms.aliases[0].output.as_str(), "tnc-policy/index.html");
+    let privacy = resolved
+        .content()
+        .route(&key("content:legacy-privacy"))
+        .unwrap();
+    assert_eq!(privacy.public_url, "https://two.test/notices/privacy/");
+}
+
+#[test]
+fn paired_notices_keep_footer_routes_and_crawler_policy_on_the_same_outputs() {
+    let selected = format!(
+        r#"
+[composition.legal_footer]
+credit={{key='base:generator-credit',label='Gazette',destination='content:credit'}}
+privacy={{key='base:privacy',label='Privacy'}}
+terms={{label='Terms'}}
+{CONFIGURATION}
+[sites.composition]
+footer=[{{label='Legacy',destination='content:legacy'}}]
+[[brands.publications]]
+site='site:one'
+public_base_url='https://one.test/mount/'
+machine={{terms={{tdm_reservation=true}}}}
+legal_pair={{owner='person:owner',terms={{id='content:custom-terms',route='/notices/terms/',aliases=['/old-terms/']}},privacy={{id='content:custom-privacy',route='/notices/privacy/'}}}}
+[[brands.publications]]
+site='site:two'
+public_base_url='https://two.test/'
+machine={{terms={{path='/legacy-terms/',tdm_reservation=true}}}}
+[[principals]]
+id='person:owner'
+kind='person'
+{LEGAL_PAIR}
+"#
+    );
+    // Put the legacy footer in its existing site's table, ahead of the following source declarations.
+    let selected = selected.replace("[sites.composition]\nfooter=[{label='Legacy',destination='content:legacy'}]\n", "")
+        .replace("[[sources]]", "[sites.composition]\nfooter=[{label='Legacy',destination='content:legacy'}]\n[[sources]]");
+    let parsed = workspace::ParsedWorkspace::parse(&selected, Default::default()).unwrap();
+    let compiled = parsed.compilation();
+    let pair = key("site:one");
+    let legacy = key("site:two");
+    let terms = compiled.workspace.publication_for(&pair).unwrap();
+    assert_eq!(
+        terms.terms_url().as_deref(),
+        Some("https://one.test/mount/notices/terms/")
+    );
+    assert!(terms.machine.terms.as_ref().unwrap().tdm_reservation);
+    assert_eq!(terms.legal[0].aliases[0].as_str(), "/old-terms/");
+    let origin = parsed
+        .publication_origin(&workspace::PublicationOriginQuery {
+            site: pair.clone(),
+            path: ["machine", "terms", "path"]
+                .into_iter()
+                .map(|field| PathSegment::Key(field.into()))
+                .collect(),
+        })
+        .unwrap();
+    assert_eq!(origin.span.slice(&selected), Some("'/notices/terms/'"));
+    let shared = compiled
+        .workspace
+        .composition_for(&pair)
+        .unwrap()
+        .legal_footer()
+        .unwrap();
+    assert_eq!(shared.credit.as_ref().unwrap().label, "Gazette");
+    assert_eq!(
+        shared.notices[0].destination.content_id(),
+        Some(&key("content:custom-privacy"))
+    );
+    assert_eq!(
+        shared.notices[1].destination.content_id(),
+        Some(&key("content:custom-terms"))
+    );
+    let legacy_composition = compiled.workspace.composition_for(&legacy).unwrap();
+    assert!(legacy_composition.legal_footer().is_none());
+    assert_eq!(
+        legacy_composition.footer().unwrap().value()[0].label,
+        "Legacy"
+    );
+    assert_eq!(
+        compiled
+            .workspace
+            .publication_for(&legacy)
+            .unwrap()
+            .terms_url()
+            .as_deref(),
+        Some("https://two.test/legacy-terms/"),
+    );
+    let equivalent = selected.replace(
+        "terms={tdm_reservation=true}",
+        "terms={path='/notices/%74erms/',tdm_reservation=true}",
+    );
+    let equivalent = workspace::compile(&equivalent, Default::default()).unwrap();
+    assert_eq!(
+        equivalent
+            .workspace
+            .publication_for(&pair)
+            .unwrap()
+            .terms_url()
+            .as_deref(),
+        Some("https://one.test/mount/notices/terms/"),
+    );
+    let conflict = selected.replace(
+        "terms={tdm_reservation=true}",
+        "terms={path='/terms/',tdm_reservation=true}",
+    );
+    let error = workspace::compile(&conflict, Default::default())
+        .expect_err("the two routes cannot disagree");
+    assert!(matches!(error, workspace::Error::Invalid(errors)
+        if errors.iter().any(|error| error.code == "workspace_legal_pair_conflict")));
+    let duplicate = selected.replace("[[sites]]\nid='site:two'", "[sites.composition]\nfooter=[{key='base:privacy',label='Duplicate',destination='content:custom-privacy'}]\n[[sites]]\nid='site:two'");
+    let error = workspace::compile(&duplicate, Default::default())
+        .expect_err("shared and local keys cannot collide");
+    assert!(matches!(error, workspace::Error::Invalid(errors)
+        if errors.iter().any(|error| error.code == "workspace_navigation_key")));
+}
+
+#[test]
+fn legal_pairs_reject_ambiguous_sources_and_selection() {
+    let selected = format!(
+        "{CONFIGURATION}[[brands.publications]]\nsite='site:one'\nlegal_pair={{owner='person:owner'}}\n"
+    );
+    let owner = "[[principals]]\nid='person:owner'\nkind='person'\n";
+    for source in [
+        format!("{selected}{owner}"),
+        format!("{selected}{LEGAL_PAIR}"),
+        format!("{selected}{owner}{LEGAL_PAIR}{LEGAL_PAIR}"),
+        format!(
+            "{selected}{owner}{}",
+            LEGAL_PAIR.replace("source:legal", "source:missing")
+        ),
+        format!(
+            "{selected}{owner}{}",
+            LEGAL_PAIR.replace("rights@legal.test", "bad address")
+        ),
+        format!(
+            "{selected}{owner}{}",
+            LEGAL_PAIR.replace("privacy.md", "terms.md")
+        ),
+        format!(
+            "{selected}{owner}{}",
+            LEGAL_PAIR.replace("content:owner-privacy", "content:owner-terms")
+        ),
+        format!(
+            "{selected}legal=[{}]\n{owner}{LEGAL_PAIR}",
+            binding("content:one-terms", "terms.md")
+        ),
+        format!("{selected}contacts={{rights='elsewhere@example.test'}}\n{owner}{LEGAL_PAIR}"),
+    ] {
+        assert!(
+            workspace::compile(&source, Default::default()).is_err(),
+            "{source}"
+        );
+    }
+}
 
 fn key(value: &str) -> Key {
     value.parse().expect("explicit identity")

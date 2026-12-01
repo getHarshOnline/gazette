@@ -97,6 +97,11 @@ pub trait Document: Send + Sync {
     /// Whole-source evidence, distinct from normalized emitted meaning.
     fn syntax(&self) -> &Syntax;
 
+    /// Plain text when the first body block, after an optional leading H1, is a paragraph.
+    fn opening_paragraph(&self) -> Option<&str> {
+        None
+    }
+
     /// Check whole-source formatter limitations before caller resolution can run.
     /// This does not admit publication policy or substitute for complete plan validation.
     ///

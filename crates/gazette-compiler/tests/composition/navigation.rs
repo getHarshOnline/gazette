@@ -13,6 +13,32 @@ const MENUS: &str = "[composition]\n\
     footer=[{label='Legal',destination='content:legal'}]\n";
 
 #[test]
+fn menus_reject_unsafe_or_implicit_external_addresses() {
+    for field in ["navigation", "footer"] {
+        for destination in [
+            "{url='https://list.test/form'}",
+            "{kind='other',url='https://list.test/form'}",
+            "{kind='external',url='https://list.test/form',profile=true}",
+            "{kind='external',url='http://list.test/form'}",
+            "{kind='external',url='//list.test/form'}",
+            "{kind='external',url='https:///list.test/form'}",
+            "{kind='external',url='https://reader@list.test/form'}",
+            "{kind='external',url='https://list.test\\form'}",
+            "{kind='external',url='https://list.test/inline space'}",
+            "{kind='external',url='javascript:alert(1)'}",
+        ] {
+            let source = format!(
+                "[composition]\n{field}=[{{label='Subscribe',destination={destination}}}]\n{OWNER}{ALPHA}"
+            );
+            assert!(
+                workspace::compile(&source, Default::default()).is_err(),
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
 fn menus_override_and_clear_independently_without_replacing_chrome_copy() {
     let source = [
         MENUS,

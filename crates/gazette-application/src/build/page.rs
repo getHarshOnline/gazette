@@ -394,10 +394,15 @@ impl CompiledTheme {
             .workspace
             .publication_for(&node.site);
         let generation = chrome.and_then(|chrome| {
-            let generator = chrome.footer.iter().find(|item| {
-                item.key
-                    .is_some_and(|key| key.as_str() == "base:generator-credit")
-            })?;
+            let generator = chrome
+                .footer
+                .iter()
+                .find(|item| {
+                    item.key
+                        .is_some_and(|key| key.as_str() == "base:generator-credit")
+                })?
+                .destination
+                .content()?;
             let theme = |key| {
                 chrome
                     .regions
@@ -408,10 +413,7 @@ impl CompiledTheme {
             let theme_repository = theme("base:theme-credit")
                 .and_then(|_| theme("base:theme-repository"))
                 .filter(|url| url.starts_with("https://"));
-            Some((
-                generator.destination.route.public_url.as_str(),
-                theme_repository,
-            ))
+            Some((generator.route.public_url.as_str(), theme_repository))
         });
         let json_ld = publication
             .filter(|publication| publication.machine.json_ld)

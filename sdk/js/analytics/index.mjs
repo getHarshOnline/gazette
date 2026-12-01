@@ -5,6 +5,7 @@
 export const events = Object.freeze([
   'content_view', 'cross_site_navigate', 'cta_view', 'cta_click',
   'intake_start', 'subscribe_start', 'discussion_open',
+  'read_depth', 'video_open', 'video_start', 'video_progress', 'video_complete',
 ]);
 
 const owners = new WeakSet();
@@ -47,8 +48,27 @@ function publicPage(value) {
   return value; // Preserve the caller's exact resolved public route, never reconstruct a URL.
 }
 
-function coordinates(value) {
-  record(value, ['site', 'content', 'journey', 'button'], ['site', 'content']);
+function campaignFields(campaign) {
+  const keys = ['source', 'medium', 'name', 'content'];
+  record(campaign, keys, keys);
+  const fields = {};
+  for (const key of keys) {
+    const value = campaign[key];
+    if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value)) {
+      fail('analytics_campaign');
+    }
+    fields['campaign_' + key] = value;
+  }
+  return fields;
+}
+
+function coordinates(name, value) {
+  const hasPercent = name === 'read_depth' || name === 'video_progress';
+  const hasVideo = name.startsWith('video_');
+  const required = ['site', 'content'];
+  if (hasPercent) required.push('percent');
+  if (hasVideo) required.push('video');
+  record(value, [...required, 'journey', 'button'], required);
   const result = {};
   for (const field of ['site', 'content', 'journey', 'button']) {
     if (!own(value, field)) continue;
@@ -62,7 +82,32 @@ function coordinates(value) {
         || (field === 'journey' && !selected.startsWith('journey:'))) fail('analytics_coordinate');
     result[field] = selected;
   }
+  if (hasPercent) {
+    const percent = value.percent;
+    if (![25, 50, 75].includes(percent) && !(name === 'read_depth' && percent === 100)) fail('analytics_coordinate');
+    result.percent = percent;
+  }
+  if (hasVideo) {
+    const video = value.video;
+    if (typeof video !== 'string' || !validVideo(name, video, result.content)) fail('analytics_coordinate');
+    result.video = video;
+  }
   return Object.freeze(result);
+}
+
+function validVideo(name, video, content) {
+  if (name === 'video_open') return video.length === 11 && /^[A-Za-z0-9_-]{11}$/.test(video);
+  const prefix = `${content}#component-`;
+  return video.length <= 100 && video.startsWith(prefix) && !/[^\x21-\x7e]/.test(video)
+    && /^(?:[a-z][a-z0-9-]*-)?[1-9][0-9]*$/.test(video.slice(prefix.length));
+}
+
+function completionFields(transport) {
+  if (transport === undefined) return {};
+  record(transport, ['onProcessed'], ['onProcessed']);
+  const { onProcessed } = transport;
+  if (typeof onProcessed !== 'function') fail('analytics_shape');
+  return { event_callback: onProcessed, event_timeout: 500 };
 }
 
 /**
@@ -71,7 +116,7 @@ function coordinates(value) {
  * A competing Google tag/layer is refused, never adopted or overwritten.
  */
 export function createAnalytics(configuration, browser = globalThis) {
-  record(configuration, ['measurementId', 'publicPageUrl', 'maxEvents', 'loadTimeoutMs'],
+  record(configuration, ['measurementId', 'publicPageUrl', 'campaign', 'maxEvents', 'loadTimeoutMs'],
     ['measurementId', 'publicPageUrl']);
   const { measurementId } = configuration;
   if (typeof measurementId !== 'string' || /[^A-Z0-9-]/.test(measurementId)
@@ -79,6 +124,7 @@ export function createAnalytics(configuration, browser = globalThis) {
     fail('analytics_measurement_id');
   }
   const page = publicPage(configuration.publicPageUrl);
+  const campaign = own(configuration, 'campaign') ? campaignFields(configuration.campaign) : null;
   const maxEvents = integer(own(configuration, 'maxEvents') ? configuration.maxEvents : 1000, 1000);
   const timeout = integer(own(configuration, 'loadTimeoutMs') ? configuration.loadTimeoutMs : 10_000, 30_000);
   const document = browser?.document;
@@ -132,11 +178,12 @@ export function createAnalytics(configuration, browser = globalThis) {
 
   return Object.freeze({
     status,
-    /** Explicit grant only; loaded means script completion, not provider readiness/delivery. */
-    grant() {
+    /** The caller supplies consent and can recheck it immediately before provider configuration. */
+    grant(stillAllowed = () => true) {
       if (consent === 'withdrawn') return Promise.reject(new AnalyticsError('analytics_new_document_required'));
       if (tag === 'failed') return Promise.reject(new AnalyticsError('analytics_load'));
       if (pending) return pending;
+      if (!stillAllowed()) return Promise.resolve(status());
       vacant(); // A tag introduced after creation is still not ours to adopt.
       consent = 'granted';
       layer = [];
@@ -159,13 +206,18 @@ export function createAnalytics(configuration, browser = globalThis) {
           if (consent !== 'granted' || !finish) return;
           if (browser[layerName] !== layer || browser[disable] !== false) { failed(); return; }
           try {
-            // No commands are queued before the tag completes. Denied users never load
-            // it; this does not implement advanced-consent denied measurement pings.
+            if (!stillAllowed()) { stop(); return; }
+            // Basic consent loads no tag before Allow and sends no denied measurement.
             command('consent', 'default', {
-              analytics_storage: 'granted', ad_storage: 'denied',
+              analytics_storage: 'denied', ad_storage: 'denied',
               ad_user_data: 'denied', ad_personalization: 'denied',
             });
+            // The consent update can initialize measurement before stream configuration.
+            command('set', 'cookie_domain', 'none');
+            command('set', 'send_page_view', false);
+            command('consent', 'update', { analytics_storage: 'granted' });
             command('js', new Date());
+            if (campaign) command('set', campaign);
             command('config', measurementId, {
               send_page_view: false, allow_google_signals: false,
               allow_ad_personalization_signals: false,
@@ -186,10 +238,11 @@ export function createAnalytics(configuration, browser = globalThis) {
     },
     /** Terminal in this document: new consent needs a fresh document, never queued replay. */
     withdraw: stop,
-    /** Submit only the seven semantic events, never arbitrary parameters or form data. */
-    event(name, value) {
+    /** Submit an event with its bounded public coordinates. */
+    event(name, value, transport) {
       if (!events.includes(name)) fail('analytics_event');
-      const selected = coordinates(value);
+      const selected = coordinates(name, value);
+      const completion = completionFields(transport);
       if (consent !== 'granted') return Object.freeze({ submitted: false, reason: consent });
       if (tag !== 'loaded') return Object.freeze({ submitted: false, reason: tag });
       if (browser[layerName] !== layer || browser[disable] !== false) {
@@ -203,7 +256,7 @@ export function createAnalytics(configuration, browser = globalThis) {
       try {
         command('event', name, {
           ...selected, send_to: measurementId, page_location: page,
-          page_title: '', page_referrer: '',
+          page_title: '', page_referrer: '', ...completion,
         });
       } catch {
         stop();

@@ -85,6 +85,10 @@ fn unused_or_overridden_defaults_reject_every_invalid_account_selection() {
         "['account:missing']",
         "['account:x','account:x']",
         "['account:x','account:other-x']",
+        "[{id='account:x',shortcut='http://shortcut.test/'}]",
+        "[{id='account:x',shortcut='https://reader@shortcut.test/'}]",
+        "['account:x',{id='account:x',shortcut='https://shortcut.test/'}]",
+        "[{id='account:x',shortcut='https://shortcut.test/',owner='owner:publisher'}]",
     ] {
         for declared in [
             format!("[defaults.publication]\naccounts={invalid}\n"),
@@ -251,6 +255,7 @@ fn rejects_missing_owners_accounts_duplicates_and_ambiguous_platforms() {
         format!("{PUBLICATION}social={{x={{url='https://x.com/inline'}}}}\n"),
         "[[accounts]]\nid='account:github'\nplatform='github'\nhandle='other'\n".into(),
         "[[accounts]]\nid='account:duplicate'\nplatform='github'\nhandle='Example'\n".into(),
+        "[[accounts]]\nid='account:duplicate'\nplatform='custom'\nurl='https://GITHUB.com:443/Example'\n".into(),
         "[[accounts]]\nid='account:bad-owner'\nplatform='x'\nhandle='other'\nowner='owner:missing'\n".into(),
         format!("{PUBLICATION}[[accounts]]\nid='account:second-x'\nplatform='x'\nhandle='second'\n").replace("'account:x',", "'account:x','account:second-x',"),
     ] {
@@ -384,4 +389,51 @@ fn inherited_selections_keep_their_authored_reference_and_origin() {
             .unwrap();
         assert_eq!(&source[origin.span.start..origin.span.end], "['account:x']");
     }
+}
+
+#[test]
+fn per_publication_shortcut_and_brand_owner_keep_their_native_source_coordinates() {
+    let root: EntryPath = "gazette.toml".parse().unwrap();
+    let registry: EntryPath = "registry.toml".parse().unwrap();
+    let registry_source = "[[accounts]]\nid='account:profile'\nplatform='medium'\nurl='https://medium.com/owner'\nowner='identity:brand'\n";
+    let root_source = format!(
+        "includes=['registry.toml']\n{PRINCIPAL}{SITE}[[brands]]\nid='identity:brand'\nname='Owner'\n[[brands.publications]]\nsite='site:one'\naccounts=[{{id='account:profile',shortcut='https://medium.example.test/'}}]\n"
+    );
+    let parsed = workspace::ParsedWorkspaceDocuments::parse(
+        &root,
+        [
+            (&root, root_source.as_bytes()),
+            (&registry, registry_source.as_bytes()),
+        ],
+        Default::default(),
+    )
+    .unwrap();
+    let selection = root_source.find("'account:profile'").unwrap() + 1;
+    let account = parsed.navigation().at(&root, selection).unwrap();
+    assert_eq!(account.definition.document, &registry);
+    let owner = registry_source.find("'identity:brand'").unwrap() + 1;
+    let owner = parsed.navigation().at(&registry, owner).unwrap();
+    assert_eq!(owner.definition.document, &root);
+    assert_eq!(
+        owner.symbol.symbol.declaration().unwrap().kind,
+        workspace::DeclarationKind::Brand
+    );
+    let origin = parsed
+        .publication_origin(&workspace::PublicationOriginQuery {
+            site: "site:one".parse().unwrap(),
+            path: ["social", "medium", "shortcut"]
+                .into_iter()
+                .map(|key| toml::PathSegment::Key(key.into()))
+                .collect(),
+        })
+        .unwrap();
+    assert_eq!(origin.document.as_ref(), Some(&root));
+    assert_eq!(
+        origin.scope,
+        workspace::PublicationScope::Site("site:one".parse().unwrap())
+    );
+    assert_eq!(
+        &root_source[origin.span.start..origin.span.end],
+        "'https://medium.example.test/'"
+    );
 }

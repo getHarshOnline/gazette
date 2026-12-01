@@ -418,7 +418,7 @@ fn project(
         Some(title) => match transport(Some(title)) {
             Ok(body) => {
                 admitted_text = body.text;
-                crate::output::titled_markdown(&title.occurrence.text, &body.body)?
+                crate::output::titled_markdown(&title.occurrence.text, None, &body.body)?
             }
             // A rich heading is supported by legacy generated Markdown. Keep
             // its inline structure instead of flattening it into target metadata.

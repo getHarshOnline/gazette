@@ -88,21 +88,34 @@ fn publication_relationships_select_home_and_collection_directory_templates() {
 
 #[test]
 fn authored_article_collection_and_default_templates_share_sdk_cli_and_retained_output() {
-    let page = selected(PAGE, "fixture/article.html");
+    let page = selected(PAGE, "fixture/article.html").replacen(
+        "route=",
+        "modified='2026-11-24'\nroute=",
+        1,
+    );
     let home = selected(HOME, "fixture/collections/index.html");
     let default = PAGE
         .replace("content:one", "content:default")
         .replace("path='/guide/',aliases=['/old.html']", "path='/default/'");
+    let alias_with_graph = format!(
+        "{ALIAS}{{% if json_ld is defined %}}<script type=\"application/ld+json\">{{{{ json_ld | json_script }}}}</script>{{% endif %}}"
+    );
     let fixture = Fixture::new(&[
         ("one/page.md", page.as_bytes()),
         ("one/home.md", home.as_bytes()),
         ("one/default.md", default.as_bytes()),
+        ("theme/templates/alias.html", alias_with_graph.as_bytes()),
         ("theme/templates/article.html", b"<article data-template=\"article\">{{ content.id }}{{ body_html | safe }}</article>"),
         ("theme/templates/collections/index.html", b"<section data-template=\"collection\">{{ content.id }}{% for child in children %}<b>{{ child.id }}</b>{% endfor %}{{ body_html | safe }}</section>"),
     ]);
+    let changed = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
+    std::fs::File::open(fixture.directory.path().join("one/page.md"))
+        .unwrap()
+        .set_modified(changed)
+        .unwrap();
     let config = fixture.config().replace(
         "public_base_url=",
-        "machine={search='lexical',json_ld=true}\npublic_base_url=",
+        "machine={search='lexical',json_ld=true,sitemap=true}\npublic_base_url=",
     );
     let inputs = acquire(&config);
     let rendered = render(&inputs).expect("one build with explicit per-page selections");
@@ -142,6 +155,11 @@ fn authored_article_collection_and_default_templates_share_sdk_cli_and_retained_
         "independent alias template still used"
     );
     assert!(!alias.contains("data-template="));
+    assert!(!alias.contains("application/ld+json"));
+    let sitemap = std::str::from_utf8(bytes(tree, "sitemap.xml")).unwrap();
+    assert!(sitemap.contains("/guide/</loc><lastmod>2026-11-24</lastmod>"));
+    assert!(sitemap.contains("/default/</loc></url>"));
+    assert!(!sitemap.contains("1970-01-01"));
     let model: Value = serde_json::from_slice(bytes(tree, "model.json")).unwrap();
     for id in ["content:one", "content:default", "collection:home"] {
         assert!(model["pages"][id]["content"].get("template").is_none());

@@ -35,8 +35,9 @@ pub struct CrawlerRule {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TermsConfiguration {
-    /// Site-relative route of the terms page, beginning with `/`.
-    pub path: String,
+    /// Site-relative terms route. A selected legal pair supplies it when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// Emit `/.well-known/tdmrep.json` and a `tdm-policy` discovery entry for Themes.
     #[serde(default)]
     pub tdm_reservation: bool,
@@ -46,6 +47,7 @@ impl TermsConfiguration {
     /// Absolute terms address beneath `base`, or `None` when the path is not a valid route.
     pub fn url(&self, base: &PublicBaseUrl) -> Option<String> {
         self.path
+            .as_deref()?
             .parse::<RoutePath>()
             .ok()
             .map(|route| base.resolve(&route))
@@ -120,14 +122,18 @@ pub(super) fn validate(publication: &super::BrandPublication, errors: &mut Vec<s
         }
     }
     if let Some(terms) = &publication.machine.terms
-        && (terms.path.len() > 1024
-            || !terms.path.starts_with('/')
-            || terms.path.contains("//")
-            || terms
-                .path
-                .chars()
-                .any(|c| c.is_control() || c.is_whitespace() || c == '#' || c == '?')
-            || terms.path.parse::<RoutePath>().is_err())
+        && terms
+            .path
+            .as_deref()
+            .map_or(publication.legal_pair.is_none(), |path| {
+                path.len() > 1024
+                    || !path.starts_with('/')
+                    || path.contains("//")
+                    || path
+                        .chars()
+                        .any(|c| c.is_control() || c.is_whitespace() || c == '#' || c == '?')
+                    || path.parse::<RoutePath>().is_err()
+            })
     {
         report("terms.path");
     }

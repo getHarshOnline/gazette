@@ -114,6 +114,7 @@ pub struct WorkspaceAssociation<'a> {
 
 #[derive(Debug)]
 struct Reference {
+    account_owner: bool,
     kind: WorkspaceSymbolKind,
     identity: String,
     symbol: Option<usize>,
@@ -439,6 +440,15 @@ impl WorkspaceNavigation {
             remaining: limits.nodes.saturating_sub(symbols.len()),
         };
         references.accounts()?;
+        for (index, pair) in declaration.legal_pairs.iter().enumerate() {
+            let base = [key("legal_pairs"), PathSegment::Index(index)];
+            for (kind, field, value) in [
+                (DeclarationKind::Principal, "owner", &pair.owner),
+                (DeclarationKind::Source, "source", &pair.source),
+            ] {
+                references.add(kind, value, &extend(&base, &[key(field)]))?;
+            }
+        }
         for (index, publisher) in declaration.publishers.iter().enumerate() {
             references.add(
                 DeclarationKind::Principal,
@@ -669,6 +679,13 @@ impl WorkspaceNavigation {
                     }),
             );
         for (publication, base, explicit_site) in publications {
+            if let Some(pair) = &publication.legal_pair {
+                references.add(
+                    DeclarationKind::Principal,
+                    &pair.owner,
+                    &extend(&base, &[key("legal_pair"), key("owner")]),
+                )?;
+            }
             if explicit_site {
                 references.add(
                     DeclarationKind::Site,
@@ -807,11 +824,15 @@ impl WorkspaceDocumentsNavigation {
             return Err(invalid());
         }
         for reference in &mut references {
-            reference.reference.symbol = lookup
-                .get(&(
-                    reference.reference.kind,
-                    reference.reference.identity.clone(),
-                ))
+            let reference = &mut reference.reference;
+            if reference.account_owner {
+                let brand = WorkspaceSymbolKind::Declaration(DeclarationKind::Brand);
+                if lookup.contains_key(&(brand, reference.identity.clone())) {
+                    reference.kind = brand;
+                }
+            }
+            reference.symbol = lookup
+                .get(&(reference.kind, reference.identity.clone()))
                 .copied();
         }
         references.sort_by(|left, right| {
@@ -984,6 +1005,16 @@ impl References<'_, '_> {
         identity: &Key,
         path: &[PathSegment],
     ) -> Result<(), Error> {
+        self.add_declaration(kind, identity, path, false)
+    }
+
+    fn add_declaration(
+        &mut self,
+        kind: DeclarationKind,
+        identity: &Key,
+        path: &[PathSegment],
+        account_owner: bool,
+    ) -> Result<(), Error> {
         self.remaining = self
             .remaining
             .checked_sub(1)
@@ -992,6 +1023,7 @@ impl References<'_, '_> {
         let symbol = self.lookup.get(&(kind, identity.as_str())).copied();
         let location = string_location(self.syntax, path, identity)?;
         self.values.push(Reference {
+            account_owner,
             kind,
             identity: identity.as_str().to_owned(),
             symbol,
@@ -1016,6 +1048,7 @@ impl References<'_, '_> {
         }
         let kind = WorkspaceSymbolKind::ResourceInput;
         self.values.push(Reference {
+            account_owner: false,
             kind,
             identity: name.as_str().to_owned(),
             symbol: self.lookup.get(&(kind, name.as_str())).copied(),

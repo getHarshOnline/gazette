@@ -1,13 +1,16 @@
 //! Borrowed site-page selection and bounded discovery projections; no native reads.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fmt,
     io::{self, Write},
 };
 
 use gazette_core::{
-    publication::{Key, content::ContentNode},
+    publication::{
+        Key,
+        content::{ContentNode, EditorialDate},
+    },
     render::LimitedWriter,
 };
 
@@ -106,7 +109,7 @@ pub struct SitePages<'a> {
     pages: Vec<RoutedPage<'a>>,
     mirrors: Vec<MirroredPage<'a>>,
     taxonomies: Vec<TaxonomyDiscovery>,
-    listing_pages: Vec<String>,
+    listing_pages: BTreeMap<String, EditorialDate>,
 }
 
 #[derive(Debug)]
@@ -304,7 +307,7 @@ impl ResolvedAuthored<'_, '_> {
             pages,
             mirrors,
             taxonomies: Vec::new(),
-            listing_pages: Vec::new(),
+            listing_pages: BTreeMap::new(),
         })
     }
 }
@@ -336,7 +339,7 @@ impl<'a> SitePages<'a> {
             mirrors: Vec::new(),
             // Derived listings must be acquired again from this exact selection.
             taxonomies: Vec::new(),
-            listing_pages: Vec::new(),
+            listing_pages: BTreeMap::new(),
         })
     }
 

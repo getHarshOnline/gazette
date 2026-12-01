@@ -67,7 +67,7 @@ pub(super) fn descriptor(
                 .machine
                 .terms
                 .as_ref()
-                .is_some_and(|terms| terms.path == route.path.as_str())
+                .is_some_and(|terms| terms.path.as_deref() == Some(route.path.as_str()))
         {
             continue;
         }

@@ -1061,7 +1061,12 @@ fn opposite_chronologies_sort_complete_corpus_before_fifteen_item_slices() {
             article(
                 &format!("content:a-{number:02}"),
                 &format!("Article {number:02}"),
-                &format!("published='2026-01-{number:02}'"),
+                &if number == 1 {
+                    // The newest modification is in the last primary slice.
+                    "published='2026-01-01'\nmodified='2026-11-28T11:04:12.2Z'".to_owned()
+                } else {
+                    format!("published='2026-01-{number:02}'")
+                },
                 "",
             ),
         ));
@@ -1119,7 +1124,11 @@ fn opposite_chronologies_sort_complete_corpus_before_fifteen_item_slices() {
         .with_listing_pages(&pages)
         .unwrap();
     let sitemap = String::from_utf8(site.sitemap(1 << 20).unwrap()).unwrap();
-    assert!(sitemap.contains("https://one.test/mount/blog/oldest/"));
+    assert!(sitemap.contains(concat!(
+        "<loc>https://one.test/mount/blog/</loc>",
+        "<lastmod>2026-11-28T11:04:12.2Z</lastmod>"
+    )));
+    assert!(!sitemap.contains("https://one.test/mount/blog/oldest/"));
     let projected = resolved
         .project_page(
             &key("content:index"),

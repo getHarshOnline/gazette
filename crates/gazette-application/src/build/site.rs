@@ -42,9 +42,9 @@ pub(super) struct SiteRenderContext<'services, 'page> {
 }
 
 /// Explicit output choices; the compiled Theme owns ordinary render entries.
-/// There is no kind/filename fallback. Same-site aliases receive the page model;
-/// cross-site mirrors receive only `MirrorModel`. Both use `route.canonical_url`
-/// as their target; actual redirect behavior is Theme-owned.
+/// There is no kind/filename fallback. Same-site aliases receive the page model without
+/// structured data. Cross-site mirrors receive only `MirrorModel`. Both use
+/// `route.canonical_url` as their target; actual redirect behavior is Theme-owned.
 #[derive(Clone)]
 pub struct SiteRenderOptions<'a> {
     /// Explicit presentation year; omission never reads a clock in pure rendering.
@@ -1094,6 +1094,7 @@ impl CompiledTheme {
                     let mut alias_model = page_model.clone();
                     if let Some(fields) = alias_model.as_object_mut() {
                         fields.remove("invitations");
+                        fields.remove("json_ld");
                     }
                     let Some(kind) = alias_model
                         .get_mut("presentation")

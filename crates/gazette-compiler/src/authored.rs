@@ -132,7 +132,7 @@ pub use resources::PageResource;
 pub use selection::{Selection, SelectionError};
 pub use site_chrome::{
     InvitationView, SearchControlView, SettingsControlView, ShellView, SiteChromeView,
-    SiteNavigationEntry,
+    SiteNavigationDestination, SiteNavigationEntry,
 };
 pub use taxonomies::{
     ProjectedTaxonomyPage, TaxonomyError, TaxonomyGroup, TaxonomyLink, TaxonomyListing,

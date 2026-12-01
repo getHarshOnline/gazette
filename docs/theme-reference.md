@@ -80,6 +80,8 @@ A Theme may declare default labels in its manifest’s `[chrome]` tables. Use th
 
 Themes cannot supply reading handoffs, no-script content destinations or search-control enablement through these defaults. Those remain explicit workspace or site choices. The compiled `presentation.chrome` contains the effective copy, and hosted components receive the same resolved region labels.
 
+Each entry in `presentation.chrome.navigation` and `presentation.chrome.footer` carries `label`, an optional `key`, and a `destination`. Native destinations carry `content` and `route`, with the serving address at `destination.route.url`. External destinations carry `kind = "external"` and their validated HTTPS `url`. Render an external destination as an ordinary anchor and apply content matching and current-page indicators to native destinations.
+
 ## Choose the template for one page {#exact-page-template-bindings}
 
 Set `sites.composition.page_templates` to map a content ID to a path in the Theme namespace, such as `field-notes/product.html`. The site map replaces the workspace map as a whole. Omit it to inherit the workspace map or give an empty map to clear it.

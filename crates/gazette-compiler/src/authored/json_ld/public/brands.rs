@@ -38,6 +38,12 @@ impl Serialize for Brand<'_, '_> {
             map.serialize_entry("url", home)?;
             map.serialize_entry("subjectOf", &IdentityUrl(&format!("{home}#website")))?;
         }
+        if !node.same_as.is_empty() {
+            map.serialize_entry(
+                "sameAs",
+                &Sequence(node.same_as.iter().copied().map(IdentityUrl)),
+            )?;
+        }
         if let Some(parent) = &node.parent {
             map.serialize_entry("http://purl.org/dc/terms/isPartOf", &IdentityUrl(parent))?;
         }

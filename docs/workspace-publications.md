@@ -36,7 +36,7 @@ A `site` website names a declared publication with a public base URL. Its resolv
 
 Gazette has no generic principal contact field. In particular, `contact_email` and arbitrary contact maps are rejected as unknown fields rather than being accepted as identity, copied into public output or hidden in an extension bag.
 
-Publication contact interfaces are a separate, supported contract: the brand publication may declare `contacts.correspondence`, `contacts.rights` and `contacts.discovery`. These explicit addresses are available through the shared publication metadata, without joining them to a principal or verifying a mailbox. They neither establish identity nor imply legal responsibility. Publication profiles select workspace accounts through `accounts`, or retain inline `social` values. Displaying a profile supplies no principal identity claim; only an explicit account `owner` adds its URL to that principal’s `same_as` links.
+The brand publication may declare `contacts.correspondence`, `contacts.rights` and `contacts.discovery`. These explicit addresses are available through the shared publication metadata, without joining them to a principal or verifying a mailbox. They neither establish identity nor imply legal responsibility. Select published account links through `accounts` or the existing inline `social` profiles.
 
 Principal-owned contacts are not part of the current schema. Use publication contacts for those interfaces rather than adding an unrecognized principal field.
 
@@ -55,6 +55,7 @@ owner = "person:writer"
 id = "account:shared-video"
 platform = "youtube"
 handle = "@SharedChannel"
+owner = "brand:journal"
 
 [[accounts]]
 id = "account:writer-linkedin"
@@ -63,19 +64,22 @@ url = "https://www.linkedin.com/in/writer/"
 owner = "person:writer"
 ```
 
-The owning principal must already be declared. Omit `owner` while ownership is unresolved; a publisher, operator or administrator is not an inferred owner. The account can still be displayed. An owned account contributes its URL to that principal’s identity links even when none of the publications displays it. Gazette does not verify account control remotely.
+The owner names a declared principal or brand. Omit `owner` while ownership is unresolved. A publication can display either kind of account selection on its own pages. An owned account contributes its direct profile URL to the declared owner's `sameAs` links even when none of the publications displays it. Verify the owner and profile before recording them.
 
 Inside an existing site with its own `name`, or an existing `[[brands.publications]]` table, select the accounts:
 
 ```toml
-accounts = ["account:writer-github", "account:shared-video"]
+accounts = [
+  "account:writer-github",
+  { id = "account:shared-video", shortcut = "https://video.journal.example/" },
+]
 ```
 
-The same IDs may be selected by several sites. Workspace and publisher defaults may also select `accounts`; a nearer list replaces the entire inherited list, and `accounts = []` clears it. Each publication can select one account per platform. Duplicate IDs, duplicate platform-and-URL pairs, unknown owners or selections, repeated selections and collisions with an inline `social` platform are errors.
+The same IDs may be selected by several sites. Each site may specify its own verified, credential-free HTTPS shortcut. Workspace and publisher defaults may also select `accounts`. A nearer list replaces the entire inherited list, and `accounts = []` clears it. Each publication can select one account per platform. Duplicate IDs or profile URLs, unknown owners or selections, repeated selections and collisions with an inline `social` platform are errors.
 
 An explicit public HTTP(S) `url` wins. When it is absent, `github`, `x` and `youtube` derive their standard profile URL from `handle`, accepting one optional leading `@`. Other platforms, including LinkedIn, require an explicit URL. Handles and optional `channel_id` retain platform metadata; neither grants access nor enables an integration. Derivation rejects path separators, query or fragment syntax and empty handles.
 
-Selected accounts supply the existing `site.metadata.social` profiles, so Themes and discovery use the same resolved metadata as inline profiles. `gazette check --why social.youtube.url --site site:notes` reports the registry declaration that supplied the value, pointing to the handle when the URL was derived. Query `accounts` to inspect where the publication’s selection came from. Editor navigation follows account selections and their declared owners across included configuration documents.
+Selected accounts supply `site.metadata.social`. The profile's `url` remains the direct platform address, and a publication can render the optional `shortcut` as its reader link. `gazette check --why social.youtube.url --site site:notes` reports the account declaration, pointing to the handle when Gazette derives the URL. Query `social.youtube.shortcut` for the shortcut's declaration and `accounts` for the publication’s selection. Editor navigation follows account selections and owners across included configuration documents.
 
 ## Independent site responsibilities
 
@@ -219,7 +223,38 @@ The optional `static_assets = { route_prefix = "/media/example/" }` inside that 
 
 ## Compose owner-held legal copy without duplicating it
 
-A brand publication may select exact owner-held legal entries through `legal`. Each binding names the retained source identity separately from the composed page's identity and route. Add the following fields inside an existing `[[brands.publications]]` table whose site is already declared:
+Declare a principal's reusable terms and privacy entries and rights address once in the workspace. Each entry supplies its exact path and expected content ID within the declared source.
+
+```toml
+[[legal_pairs]]
+owner = "person:writer"
+source = "source:writer-legal"
+rights = "rights@writer.example"
+terms = { entry = "terms.md", source_content = "content:writer-terms" }
+privacy = { entry = "privacy.md", source_content = "content:writer-privacy" }
+```
+
+Select the owner on a site's publication declaration. For `site:notes`, Gazette uses `content:notes-terms` at `/terms/` and `content:notes-privacy` at `/privacy/`. The pair supplies `contacts.rights` independently of the site's publisher and other contact roles. Run `gazette check --why contacts.rights --site site:notes` to locate the address in the owner's pair. Provide `id`, `route` or `aliases` inside the site's `terms` or `privacy` overrides to keep existing identities and addresses.
+
+```toml
+# Inside an existing publication declaration.
+legal_pair = { owner = "person:writer", terms = { aliases = ["/tnc-policy/"] } }
+```
+
+The selected Terms route supplies the crawler policy and structured-data usage URL. Set `machine.terms = { tdm_reservation = true }` to emit the reservation. A paired site may omit the machine path. If supplied, it must match the pair’s resolved route. A site without a pair still gives any machine Terms policy an explicit path. A site with neither declaration has no Terms policy URL.
+
+To share links, declare the optional credit and the two link labels once:
+
+```toml
+[composition.legal_footer]
+credit = { key = "base:generator-credit", label = "Gazette", destination = "content:gazette" }
+privacy = { key = "base:privacy", label = "Privacy" }
+terms = { label = "Terms" }
+```
+
+On a paired site, Gazette places the credit before the site's chosen footer entries and the local Privacy and Terms links after them. Each link follows its resolved page, including site-specific IDs and route overrides. A site without a pair keeps its existing footer selection.
+
+A publication can instead select exact legal entries through `legal`, for example when it has only one notice or takes the two entries from separate sources. Each binding names the retained source identity separately from the composed page's identity and route. Select one form per site. Add the following fields inside an existing `[[brands.publications]]` table whose site is already declared:
 
 ```toml
 legal = [

@@ -175,19 +175,25 @@ fn distributed_articles_paginate_existing_index_across_theme_machine_and_cli_out
             page["json_ld"]["mainEntity"],
             listing[index].public_item_list()
         );
-        let expected: &[(&str, &str)] = if index == 0 {
+        let expected: &[(&str, &str, &str, &str)] = if index == 0 {
             &[
                 (
+                    "content:new",
+                    "Newer Ω",
                     "https://one.example/mount/new/",
                     "https://one.example/mount/new/#article",
                 ),
                 (
+                    "content:older",
+                    "Older",
                     "https://one.example/mount/older/",
                     "https://one.example/mount/older/#article",
                 ),
             ]
         } else {
             &[(
+                "content:undated",
+                "A missing date",
                 "https://one.example/mount/undated/",
                 "https://one.example/mount/undated/#article",
             )]
@@ -197,11 +203,21 @@ fn distributed_articles_paginate_existing_index_across_theme_machine_and_cli_out
         let elements = public_list["itemListElement"].as_array().unwrap();
         assert_eq!(elements.len(), expected.len());
         assert_eq!(public_list["numberOfItems"], expected.len());
-        for (element, (url, identity)) in elements.iter().zip(expected) {
+        for (index, (element, (id, title, url, identity))) in
+            elements.iter().zip(expected).enumerate()
+        {
             assert_eq!(element["@type"], "ListItem");
-            assert_eq!(element["item"]["@type"], "Article");
-            assert_eq!(element["item"]["url"], *url);
-            assert_eq!(element["item"]["@id"], *identity);
+            assert_eq!(element["position"], index + 1);
+            assert_eq!(
+                element["item"],
+                json!({"@id": identity, "identifier": id, "name": title, "url": url})
+            );
+            let article = &pages[*id]["json_ld"];
+            assert_eq!(article["@id"], *identity);
+            assert_eq!(article["@type"], "Article");
+            assert_eq!(article["identifier"], *id);
+            assert_eq!(article["headline"], *title);
+            assert_eq!(article["url"], *url);
         }
         assert_eq!(page["json_ld"]["identifier"], "content:blog");
         assert_eq!(page["json_ld"]["url"], listing[index].url);
@@ -271,10 +287,9 @@ fn distributed_articles_paginate_existing_index_across_theme_machine_and_cli_out
         assert_eq!(record["route"], pages[id]["route"]);
     }
     let sitemap = std::str::from_utf8(bytes(tree, "sitemap.xml")).expect("sitemap");
-    assert_eq!(sitemap.matches("<loc>").count(), pages.len() + 1);
-    for page in &listing {
-        assert!(sitemap.contains(&format!("<loc>{}</loc>", page.url)));
-    }
+    assert_eq!(sitemap.matches("<loc>").count(), pages.len());
+    assert!(sitemap.contains(&format!("<loc>{}</loc>", listing[0].url)));
+    assert!(!sitemap.contains(&format!("<loc>{}</loc>", listing[1].url)));
     let linked: Value =
         serde_json::from_slice(bytes(tree, "site.jsonld")).expect("site linked data");
     let graph = linked["@graph"].as_array().expect("native graph");
@@ -535,8 +550,8 @@ fn opposite_order_page_one_and_continuations_share_native_static_outputs() {
         assert!(md.contains(listing["items"][0]["title"].as_str().unwrap()));
     }
     let sitemap = std::str::from_utf8(bytes(tree, "sitemap.xml")).unwrap();
-    assert!(sitemap.contains("https://one.example/mount/blog/oldest/"));
-    assert!(sitemap.contains("https://one.example/mount/blog/oldest/page/2/"));
+    assert!(!sitemap.contains("https://one.example/mount/blog/oldest/"));
+    assert!(!sitemap.contains("https://one.example/mount/blog/oldest/page/2/"));
     let search: Value = serde_json::from_slice(bytes(tree, "search.json")).unwrap();
     assert_eq!(
         search

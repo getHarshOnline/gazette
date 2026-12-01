@@ -37,6 +37,7 @@ pub struct Comrak;
 struct Retained {
     source: String,
     syntax: Syntax,
+    opening_paragraph: Option<String>,
     limits: Limits,
 }
 
@@ -96,9 +97,11 @@ impl Markdown for Comrak {
         let arena = comrak::Arena::new();
         let root = comrak::parse_document(&arena, source, &options(profile, true));
         let syntax = inspect::analyze(root, source, identity, limits)?;
+        let opening_paragraph = inspect::opening_paragraph(root, limits.source_bytes)?;
         Ok(Box::new(Retained {
             source: source.to_owned(),
             syntax,
+            opening_paragraph,
             limits,
         }))
     }
@@ -107,6 +110,10 @@ impl Markdown for Comrak {
 impl Document for Retained {
     fn syntax(&self) -> &Syntax {
         &self.syntax
+    }
+
+    fn opening_paragraph(&self) -> Option<&str> {
+        self.opening_paragraph.as_deref()
     }
 
     fn check_rendering(&self) -> Result<(), Error> {

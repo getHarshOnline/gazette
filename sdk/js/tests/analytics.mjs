@@ -5,6 +5,8 @@ import { AnalyticsError, createAnalytics, events } from '../analytics/index.mjs'
 
 const configuration = { measurementId: 'G-ABC123', publicPageUrl: 'https://example.test/article/' };
 const coordinates = { site: 'site:one', content: 'article:one', journey: 'journey:read', button: 'read-more' };
+const youtubeVideo = 'aB9-zY3_Xw0';
+const nativeVideo = `${coordinates.content}#component-1`;
 const code = expected => error => error instanceof AnalyticsError && error.code === expected;
 
 function browser() {
@@ -32,6 +34,17 @@ function browser() {
 }
 
 const commands = host => Array.from(host.gazetteAnalyticsData ?? [], args => Array.from(args));
+
+test('a revoked choice before tag load prevents provider configuration', async () => {
+  const { host, scripts } = browser();
+  const controller = createAnalytics(configuration, host);
+  let allowed = true;
+  const pending = controller.grant(() => allowed);
+  allowed = false;
+  scripts[0].onload();
+  assert.equal((await pending).consent, 'withdrawn');
+  assert.deepEqual(commands(host), []);
+});
 
 test('import and creation do not touch global browser state, load tags or infer consent', async () => {
   const globals = ['window', 'document', 'dataLayer', 'gtag', 'localStorage', 'sessionStorage'];
@@ -75,38 +88,186 @@ test('explicit grant loads one exact Google tag and emits no initial or queued p
   assert.equal(timers.size, 0);
   const native = commands(host);
   assert.deepEqual(native[0], ['consent', 'default', {
-    analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
   }]);
-  assert.equal(native[1][0], 'js');
-  assert.ok(native[1][1] instanceof Date);
-  assert.deepEqual(native[2], ['config', 'G-ABC123', {
+  assert.deepEqual(native[1], ['set', 'cookie_domain', 'none']);
+  assert.deepEqual(native[2], ['set', 'send_page_view', false]);
+  assert.deepEqual(native[3], ['consent', 'update', { analytics_storage: 'granted' }]);
+  assert.equal(native[4][0], 'js');
+  assert.ok(native[4][1] instanceof Date);
+  assert.deepEqual(native[5], ['config', 'G-ABC123', {
     send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
     page_location: configuration.publicPageUrl, page_title: '', page_referrer: '', ignore_referrer: true,
   }]);
-  assert.equal(native.length, 3, 'events before readiness were dropped, not replayed');
+  assert.equal(native.length, 6, 'events before readiness were dropped, not replayed');
   assert.equal(native.some(item => item[0] === 'event'), false);
 });
 
-test('only the seven events submit bounded copied public coordinates to the exact selected ID', async () => {
+test('only the declared events submit bounded copied public coordinates to the exact selected ID', async () => {
+  const { host, scripts } = browser();
+  const controller = createAnalytics(configuration, host);
+  const payloads = {
+    content_view: {},
+    cross_site_navigate: {},
+    cta_view: {},
+    cta_click: {},
+    intake_start: {},
+    subscribe_start: {},
+    discussion_open: {},
+    read_depth: { percent: 100 },
+    video_open: { video: youtubeVideo },
+    video_start: { video: nativeVideo },
+    video_progress: { video: nativeVideo, percent: 25 },
+    video_complete: { video: nativeVideo },
+  };
+  assert.deepEqual(events, Object.keys(payloads));
+  for (const name of events) {
+    const input = { ...coordinates, ...payloads[name] };
+    assert.deepEqual(controller.event(name, input), { submitted: false, reason: 'withheld' });
+  }
+  const pending = controller.grant();
+  for (const name of events) {
+    const input = { ...coordinates, ...payloads[name] };
+    assert.deepEqual(controller.event(name, input), { submitted: false, reason: 'loading' });
+  }
+  scripts[0].onload();
+  await pending;
+  for (const name of events) {
+    const input = { ...coordinates, ...payloads[name] };
+    assert.deepEqual(controller.event(name, input), { submitted: true });
+    input.content = 'content:changed';
+    input.percent = 50;
+    input.video = 'changed';
+  }
+  const native = commands(host).filter(item => item[0] === 'event');
+  assert.deepEqual(native, events.map(name => ['event', name, {
+    ...coordinates, ...payloads[name], send_to: configuration.measurementId,
+    page_location: configuration.publicPageUrl, page_title: '', page_referrer: '',
+  }]));
+  assert.equal(controller.status().eventsSubmitted, 12);
+  assert.ok(Object.isFrozen(controller) && Object.isFrozen(controller.status()) && Object.isFrozen(events));
+  controller.withdraw();
+  for (const name of events) {
+    const input = { ...coordinates, ...payloads[name] };
+    assert.deepEqual(controller.event(name, input), { submitted: false, reason: 'withdrawn' });
+  }
+  assert.deepEqual(commands(host).filter(item => item[0] === 'event'), native);
+});
+
+test('reading and video admit only their own required fields and exact public values', async () => {
   const { host, scripts } = browser();
   const controller = createAnalytics(configuration, host);
   const pending = controller.grant();
   scripts[0].onload();
   await pending;
-  assert.deepEqual(events, ['content_view', 'cross_site_navigate', 'cta_view', 'cta_click', 'intake_start', 'subscribe_start', 'discussion_open']);
-  for (const name of events) {
-    const input = { ...coordinates };
-    assert.deepEqual(controller.event(name, input), { submitted: true });
-    input.content = 'content:changed';
+
+  const badInputs = [
+    ['content_view', { percent: 25 }], ['cta_click', { video: youtubeVideo }],
+    ['read_depth', {}], ['read_depth', { percent: 50, video: nativeVideo }],
+    ['video_open', {}], ['video_open', { video: youtubeVideo, percent: 25 }],
+    ['video_start', {}], ['video_start', { video: nativeVideo, percent: 25 }],
+    ['video_progress', { percent: 50 }], ['video_progress', { video: nativeVideo }],
+    ['video_complete', {}], ['video_complete', { video: nativeVideo, percent: 100 }],
+  ];
+  for (const [name, payload] of badInputs) {
+    assert.throws(() => controller.event(name, { ...coordinates, ...payload }), code('analytics_shape'));
   }
-  const native = commands(host).slice(3);
-  assert.deepEqual(native.map(item => item[1]), events);
-  for (const item of native) assert.deepEqual(item, ['event', item[1], {
-    ...coordinates, send_to: configuration.measurementId, page_location: configuration.publicPageUrl,
-    page_title: '', page_referrer: '',
+  for (const percent of ['25', undefined, null, NaN, 0, 26, 25.5]) {
+    assert.throws(() => controller.event('read_depth', { ...coordinates, percent }), code('analytics_coordinate'));
+  }
+  assert.throws(() => controller.event('video_progress', { ...coordinates, video: nativeVideo, percent: 100 }), code('analytics_coordinate'));
+  for (const video of [null, 'ABCD', 'abcdefghij\n', `${youtubeVideo}\n`, 'abcdefghij/', nativeVideo,
+    `https://www.youtube.com/watch?v=${youtubeVideo}`]) {
+    assert.throws(() => controller.event('video_open', { ...coordinates, video }), code('analytics_coordinate'));
+  }
+  for (const video of [youtubeVideo, 'article:other#component-1', 'article:one#link-1',
+    'article:one#component-0', 'article:one#component-01', `${nativeVideo}\n`,
+    `${nativeVideo}?query=extra`, `${nativeVideo}${'1'.repeat(100)}`]) {
+    assert.throws(() => controller.event('video_start', { ...coordinates, video }), code('analytics_coordinate'));
+  }
+  const accessor = { ...coordinates };
+  Object.defineProperty(accessor, 'video', { get() { assert.fail('getter invoked'); }, enumerable: true });
+  assert.throws(() => controller.event('video_open', accessor), code('analytics_shape'));
+  assert.equal(controller.status().eventsSubmitted, 0);
+
+  const namespacedVideo = `${coordinates.content}#component-gazette-notes-2`;
+  for (const percent of [25, 50, 75, 100]) controller.event('read_depth', { ...coordinates, percent });
+  controller.event('video_start', { ...coordinates, video: namespacedVideo });
+  for (const percent of [25, 50, 75]) {
+    controller.event('video_progress', { ...coordinates, percent, video: namespacedVideo });
+  }
+  controller.event('video_complete', { ...coordinates, video: namespacedVideo });
+
+  const measured = commands(host).filter(([command]) => command === 'event');
+  assert.deepEqual(measured.map(([, name, { percent, video }]) => [name, percent, video]), [
+    ['read_depth', 25, undefined], ['read_depth', 50, undefined],
+    ['read_depth', 75, undefined], ['read_depth', 100, undefined],
+    ['video_start', undefined, namespacedVideo],
+    ['video_progress', 25, namespacedVideo], ['video_progress', 50, namespacedVideo],
+    ['video_progress', 75, namespacedVideo], ['video_complete', undefined, namespacedVideo],
+  ]);
+});
+
+test('transport completion adds only Google callback controls to one consented dispatch', async () => {
+  const { host, scripts } = browser();
+  const controller = createAnalytics(configuration, host);
+  const payload = { ...coordinates, video: youtubeVideo };
+  let callbacks = 0;
+  const onProcessed = () => { callbacks++; };
+  const transport = { onProcessed };
+  assert.deepEqual(controller.event('video_open', payload, transport), { submitted: false, reason: 'withheld' });
+  const pending = controller.grant();
+  assert.deepEqual(controller.event('video_open', payload, transport), { submitted: false, reason: 'loading' });
+  scripts[0].onload();
+  await pending;
+
+  for (const invalid of [{}, null, [], { onProcessed: 'string' }, { onProcessed, event_timeout: 1 }]) {
+    assert.throws(() => controller.event('video_open', payload, invalid), code('analytics_shape'));
+  }
+  const accessor = {};
+  Object.defineProperty(accessor, 'onProcessed', { get() { assert.fail('getter invoked'); }, enumerable: true });
+  assert.throws(() => controller.event('video_open', payload, accessor), code('analytics_shape'));
+  assert.throws(() => controller.event('video_open', { ...payload, onProcessed }), code('analytics_shape'));
+  assert.equal(controller.status().eventsSubmitted, 0);
+
+  assert.deepEqual(controller.event('video_open', payload), { submitted: true });
+  assert.deepEqual(controller.event('video_open', payload, transport), { submitted: true });
+  const native = commands(host).filter(([command]) => command === 'event');
+  assert.deepEqual(native, [
+    ['event', 'video_open', {
+      ...payload, send_to: configuration.measurementId, page_location: configuration.publicPageUrl,
+      page_title: '', page_referrer: '',
+    }],
+    ['event', 'video_open', {
+      ...payload, send_to: configuration.measurementId, page_location: configuration.publicPageUrl,
+      page_title: '', page_referrer: '', event_callback: onProcessed, event_timeout: 500,
+    }],
+  ]);
+  assert.equal(controller.status().eventsSubmitted, 2);
+  assert.equal(callbacks, 0);
+  native[1][2].event_callback();
+  assert.equal(callbacks, 1);
+
+  controller.withdraw();
+  assert.deepEqual(controller.event('video_open', payload, transport), { submitted: false, reason: 'withdrawn' });
+  assert.deepEqual(commands(host).filter(([command]) => command === 'event'), native);
+});
+
+test('the tag sets validated campaign labels before configuration and after grant', async () => {
+  const { host, scripts } = browser();
+  const campaign = { source: 'video', medium: 'social', name: 'summer', content: 'own-channel' };
+  const controller = createAnalytics({ ...configuration, campaign }, host);
+  assert.deepEqual(commands(host), []);
+  const pending = controller.grant();
+  scripts[0].onload();
+  await pending;
+  const [, , , , , set, config] = commands(host);
+  assert.deepEqual(set, ['set', {
+    campaign_source: 'video', campaign_medium: 'social', campaign_name: 'summer', campaign_content: 'own-channel',
   }]);
-  assert.equal(controller.status().eventsSubmitted, 7);
-  assert.ok(Object.isFrozen(controller) && Object.isFrozen(controller.status()) && Object.isFrozen(events));
+  assert.equal(config[0], 'config');
+  assert.equal(config[2].page_location, configuration.publicPageUrl);
+  assert.throws(() => createAnalytics({ ...configuration, campaign: { ...campaign, source: 'name@example.test' } }, browser().host), code('analytics_campaign'));
 });
 
 test('withdrawal suppresses future commands without claiming earlier provider effects were recalled', async () => {
@@ -232,7 +393,7 @@ test('module event ceiling and changed layer ownership suppress additional comma
   await pending;
   controller.event('cta_click', coordinates);
   assert.throws(() => controller.event('cta_click', coordinates), code('analytics_limit'));
-  assert.equal(commands(host).length, 4);
+  assert.equal(commands(host).filter(item => item[0] === 'event').length, 1);
   const unrelated = [];
   host.gazetteAnalyticsData = unrelated;
   assert.throws(() => controller.event('content_view', coordinates), code('analytics_ownership'));
@@ -270,14 +431,14 @@ test('a native dispatch failure is explicit, may have effects, and gates future 
     throw new Error('native receiver failed after accepting command');
   };
   assert.throws(() => controller.event('cta_click', coordinates), code('analytics_transport'));
-  assert.equal(commands(host).length, 4, 'the failed command may already have been accepted');
+  assert.equal(commands(host).filter(item => item[0] === 'event').length, 1, 'the failed command may already have been accepted');
   assert.equal(controller.status().eventsSubmitted, 1);
   assert.equal(controller.status().mayHaveEffects, true);
   assert.equal(controller.status().consent, 'withdrawn');
   assert.equal(host['ga-disable-G-ABC123'], true);
   assert.deepEqual(controller.event('cta_click', coordinates), { submitted: false, reason: 'withdrawn' });
   await assert.rejects(controller.grant(), code('analytics_new_document_required'));
-  assert.equal(commands(host).length, 4);
+  assert.equal(commands(host).filter(item => item[0] === 'event').length, 1);
 });
 
 test('measurement spelling matches the native 64-character ASCII bound, without property qualification', async () => {
@@ -288,7 +449,7 @@ test('measurement spelling matches the native 64-character ASCII bound, without 
   assert.equal(new URL(scripts[0].src).searchParams.get('id'), measurementId);
   scripts[0].onload();
   await pending;
-  assert.equal(commands(host)[2][1], measurementId);
+  assert.equal(commands(host).find(item => item[0] === 'config')[1], measurementId);
   for (const invalid of [`G-${'A'.repeat(63)}`, 'G-A\n', 'G-A\r', 'G-A\u2028', 'G-Å', 'G-a', 'G-', ' G-A']) {
     assert.throws(() => createAnalytics({ ...configuration, measurementId: invalid }, browser().host), code('analytics_measurement_id'));
   }

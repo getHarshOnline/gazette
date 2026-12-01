@@ -47,7 +47,7 @@ TypeDoc, Sphinx and OpenAPI virtual provider routes and the separate Rustdoc HTM
 
 Name the manual source and give each `.md` page a navigation title and extensionless route. A selected `README.md` or `index.md` can use the module root as its route, such as `library`; a component README can use `library/sdk/js`. These pages can coexist with reference and companion paths below them. Configure those routes explicitly: source filenames do not override the workspace’s page addresses or chapter order. Relative image and resource links select companion files during acquisition, before target assembly. Missing files fail assembly, and linked Markdown pages still need their own navigation entries. The assembler never reads outside that capture or publishes unlinked files. Explicit companion selections can supply a different output path or a whole directory. Manual source and navigation are required together.
 
-Use nonempty UTF-8 without NUL or frontmatter. If you write an H1, put it first and use the same title as the navigation entry after trimming. Gazette keeps its anchor and Mintlify displays one title. Without an H1, the configured title is enough. Multiple H1s, a later H1 or a mismatch fail. Dollar and fenced math use the manual's math profile; assembly does not run a typesetter.
+Use nonempty UTF-8 without NUL or frontmatter. If you write an H1, put it first and use the same title as the navigation entry after trimming. Gazette keeps its anchor and Mintlify displays one title. Without an H1, the configured title is enough. Multiple H1s, a later H1 or a mismatch fail. When the body begins with a paragraph, Mintlify uses its first sentence as the page description, with links and inline code rendered as plain text. Dollar and fenced math use the manual's math profile; assembly does not run a typesetter.
 
 Write relative links from the source page. Gazette maps inline links, reference-style links and fragments to the pages or assets you listed. Discovered companions use `<module-slug>/assets/<source-path>`. When several modules link the same captured companion, the lexically first module slug among those readers supplies its single output path. Explicit companion destinations take precedence; collisions with manual pages or reference subtrees fail. Source paths which cannot form a target route need an explicit companion destination. All copied bytes count toward the existing output limits.
 
@@ -65,9 +65,9 @@ Modules share relative destinations only if they use the same source key and cap
 
 ## Formula presentation
 
-Mintlify renders the selected formulas from their TeX. Gazette includes `gazette-provider-math.css` so the provider’s formula styling also loads when JavaScript is disabled. It imports the same KaTeX stylesheet and fonts that the pinned provider uses; it does not replace the renderer or change the formulas. The stylesheet counts toward the target’s output limits and its reserved name cannot be replaced by an authored asset.
+Mintlify renders the selected formulas from their TeX. Gazette retains the pinned provider's KaTeX 0.16.47 stylesheet and WOFF2 fonts so the formulas have their intended styling when JavaScript is disabled. Font paths follow the documentation site's configured mount. The stylesheet carries KaTeX's MIT notice and the fonts' SIL Open Font License 1.1 and reserved names. These assets count toward the target's output limits and their filenames are reserved.
 
-The pinned client serves this stylesheet at `/_next/static/media/katex/0.16.47/katex.min.css`. When upgrading Mintlify, check this path and its fonts. The stylesheet uses an origin-relative URL; keep the provider assets at the origin root.
+When upgrading Mintlify, check the retained styling against the provider’s rendered formulas with JavaScript on and off. Review the published styles and fonts together when updating the retained KaTeX version.
 
 ## Headings and Markdown transport
 

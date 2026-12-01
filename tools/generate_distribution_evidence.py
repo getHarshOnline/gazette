@@ -607,18 +607,18 @@ def exception_text(product: dict[str, Any]) -> str:
 
 def ownership_text(product: dict[str, Any]) -> str:
     lines = []
-    if "copyright" in product:
-        lines.append(f"Copyright © {product['copyright']}.")
-    if "author" in product:
-        lines.append(f"Author and originator: {product['author']}.")
+    for key, label in [("copyright", "Copyright ©"), ("author", "Author and originator:")]:
+        if key in product:
+            url = product.get(f"{key}_url")
+            link = f" ({url})" if url else ""
+            lines.append(f"{label} {product[key]}{link}.")
     return "".join(f"{line}\n" for line in lines)
 
 
 def notice_text(product: dict[str, Any]) -> str:
     return f"""{product['name']}
 {ownership_text(product)}
-This repository declares {product['name']} {product['version']} under
-{product['license']} in its root package manifest. See LICENSE for the complete
+{product['name']} is licensed under {product['license']}. See LICENSE for the complete
 licence text.
 {exception_text(product)}
 Third-party source dependencies, retained assets and native components preserve

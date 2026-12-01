@@ -252,19 +252,22 @@ title = "Reading preferences"
 
 Workspace compilation resolves workspace and site declarations. Captured Theme admission completes their defaults; inspection, review, component rendering and page rendering use that completed composition. Rendering requires complete labels for the visible controls. Workspace origin queries resolve each explicit workspace or site label’s retained source span; a table assembled from several origins has no single source span. Admitted Theme labels retain their declaring package in the composition’s origin map.
 
-The ordered destinations are separate: `composition.navigation` and `composition.footer` each inherit when omitted, while an explicit empty site list clears only that list. Changing the menu therefore does not replace shared chrome copy. These fields control presentation; they do not activate a capability or release a publication.
+The ordered destinations are separate: `composition.navigation` and `composition.footer` each inherit when omitted, while an explicit empty site list clears only that list. Changing the menu therefore does not replace shared chrome copy. [A shared legal footer](workspace-publications.md#compose-owner-held-legal-copy-without-duplicating-it) can frame a paired site's chosen footer entries with the credit and resolved local notices. These fields control presentation; they do not activate a capability or release a publication.
 
 An entry may supply an optional namespaced `key` alongside `label` and `destination`. Keys are unique within each navigation or footer list and survive resolution unchanged. They let a Theme address one configured destination by meaning without matching visible wording or a content/site identifier. Gazette assigns a key no layout or product meaning; omission preserves an ordinary ordered entry.
 
 The optional `regions` map carries bounded presentation copy under owner-namespaced keys. Gazette validates and transports at most 256 effective regions in stable order; the Theme assigns their layout, component and visual priority.
 
-Before Theme rendering, every navigation destination is resolved through the selected content graph and canonical route table. Cross-site destinations retain their actual home site and optional Theme/palette presentation. Search copy may also name one `no_script_destination`; it must resolve to an existing routed page, so Gazette never fabricates fallback HTML or derives a destination from a label. The no-script destination inherits only from an explicit workspace or site declaration. Themes supply labels, not content destinations, reading handoff endpoints or control selections. Set `shell.search.enabled = false` in a workspace or site chrome declaration to suppress inherited search copy; a higher-layer explicit `true` can restore it. Copy alone never selects the search index or its provider.
+Gazette resolves native destinations through the selected content graph and canonical route table. A native cross-site destination retains its actual home site and optional Theme and palette. Use `destination = { kind = "external", url = "https://…" }` for a reader link to an independently served address. Gazette requires an absolute HTTPS URL without credentials and preserves the declared address in preview. Navigation-based `llms.txt` uses only native content entries.
+
+Search copy may also name one `no_script_destination`. It must resolve to an existing routed page and inherits only from an explicit workspace or site declaration. Set `shell.search.enabled = false` in a workspace or site chrome declaration to suppress inherited search copy. A higher-layer explicit `true` can restore it. Search index and provider selection are separate from that copy.
 
 ```toml
 [composition]
 navigation = [
   { label = "Home", destination = "content:home" },
   { label = "Notes", destination = "content:notes" },
+  { label = "Subscribe", destination = { kind = "external", url = "https://updates.example/subscribe" } },
 ]
 footer = [
   { label = "Privacy", destination = "content:privacy" },

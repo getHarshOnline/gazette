@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use gazette_core::publication::Principal;
 use serde::{Deserialize, Serialize};
 
-use super::{Brand, Diagnostic, Key, SocialProfile, resolve::report};
+use super::{Brand, Diagnostic, HttpsAddress, Key, SocialProfile, resolve::report};
 
-/// One public account, with an optional owner whose identity links may include it.
+/// One public account, with an optional principal or brand that it represents.
 #[derive(Clone, Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct AccountDeclaration {
@@ -21,7 +21,7 @@ pub(super) struct AccountDeclaration {
     /// Explicit public HTTP(S) profile address, required for other platforms.
     #[serde(default)]
     pub url: Option<String>,
-    /// Declared owning principal. Omission leaves ownership unresolved.
+    /// Declared owning principal or brand. Omission leaves ownership unresolved.
     #[serde(default)]
     pub owner: Option<Key>,
     /// Optional platform channel identifier, separate from ownership and access.
@@ -34,7 +34,7 @@ pub(super) struct AccountDeclaration {
 pub struct OnlineAccount {
     /// Stable workspace account identity.
     pub id: Key,
-    /// Platform label, independent from the owning principal's kind.
+    /// Platform label, independent from the owner's kind.
     pub platform: String,
     /// Explicit owner only; a publication displaying the account supplies no owner.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -42,6 +42,37 @@ pub struct OnlineAccount {
     /// Public address and platform metadata, shared with the publication view.
     #[serde(flatten)]
     pub profile: SocialProfile,
+}
+
+/// A publication's selection of an account, optionally with its own reader shortcut.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum AccountSelection {
+    /// Display the account using its direct platform profile.
+    Direct(Key),
+    /// Display a configured shortcut for this publication.
+    Shortcut {
+        /// Exact workspace account identity.
+        id: Key,
+        /// Reader-facing HTTPS address, independent from the platform profile.
+        shortcut: HttpsAddress,
+    },
+}
+
+impl AccountSelection {
+    /// Exact selected account identity in either declaration form.
+    pub fn id(&self) -> &Key {
+        match self {
+            Self::Direct(id) | Self::Shortcut { id, .. } => id,
+        }
+    }
+
+    fn shortcut(&self) -> Option<&HttpsAddress> {
+        match self {
+            Self::Direct(_) => None,
+            Self::Shortcut { shortcut, .. } => Some(shortcut),
+        }
+    }
 }
 
 fn plain(value: &str) -> bool {
@@ -80,23 +111,12 @@ fn address(platform: &str, handle: Option<&str>) -> Option<String> {
 
 pub(super) fn resolve(
     declarations: Vec<AccountDeclaration>,
-    principals: &BTreeMap<Key, Principal>,
     errors: &mut Vec<Diagnostic>,
 ) -> BTreeMap<Key, OnlineAccount> {
     let mut accounts = BTreeMap::new();
     let mut identities = BTreeSet::new();
     for account in declarations {
         let field = format!("accounts[{:?}]", account.id.as_str());
-        if let Some(owner) = &account.owner
-            && !principals.contains_key(owner)
-        {
-            report(
-                errors,
-                "workspace_reference",
-                &format!("{field}.owner"),
-                Some(owner),
-            );
-        }
         if account.platform.is_empty()
             || !account
                 .platform
@@ -126,7 +146,8 @@ pub(super) fn resolve(
             );
             continue;
         };
-        if !identities.insert((account.platform.clone(), url.clone())) {
+        let identity = url::Url::parse(&url).expect("account URL was validated");
+        if !identities.insert(identity) {
             report(
                 errors,
                 "workspace_account_duplicate_profile",
@@ -146,6 +167,7 @@ pub(super) fn resolve(
                         url,
                         handle: account.handle,
                         channel_id: account.channel_id,
+                        shortcut: None,
                     },
                 },
             )
@@ -155,6 +177,27 @@ pub(super) fn resolve(
         }
     }
     accounts
+}
+
+pub(super) fn validate_owners(
+    accounts: &BTreeMap<Key, OnlineAccount>,
+    principals: &BTreeMap<Key, Principal>,
+    brands: &BTreeMap<Key, Brand>,
+    errors: &mut Vec<Diagnostic>,
+) {
+    for account in accounts.values() {
+        if let Some(owner) = &account.owner
+            && !principals.contains_key(owner)
+            && !brands.contains_key(owner)
+        {
+            report(
+                errors,
+                "workspace_reference",
+                &format!("accounts[{:?}].owner", account.id.as_str()),
+                Some(owner),
+            );
+        }
+    }
 }
 
 pub(super) fn select(
@@ -176,14 +219,17 @@ pub(super) fn select(
                 &field,
                 errors,
             );
-            for id in &publication.accounts {
-                let Some(account) = accounts.get(id) else {
+            for selection in &publication.accounts {
+                let Some(account) = accounts.get(selection.id()) else {
                     continue;
                 };
                 publication
                     .social
                     .entry(account.platform.clone())
-                    .or_insert_with(|| account.profile.clone());
+                    .or_insert_with(|| SocialProfile {
+                        shortcut: selection.shortcut().cloned(),
+                        ..account.profile.clone()
+                    });
             }
         }
     }
@@ -191,14 +237,15 @@ pub(super) fn select(
 
 pub(super) fn validate_selection<'a>(
     accounts: &'a BTreeMap<Key, OnlineAccount>,
-    selection: &[Key],
+    selection: &[AccountSelection],
     inline_platforms: impl Iterator<Item = &'a str>,
     field: &str,
     errors: &mut Vec<Diagnostic>,
 ) {
     let mut selected = BTreeSet::new();
     let mut platforms: BTreeSet<_> = inline_platforms.collect();
-    for id in selection {
+    for selection in selection {
+        let id = selection.id();
         if !selected.insert(id) {
             report(
                 errors,

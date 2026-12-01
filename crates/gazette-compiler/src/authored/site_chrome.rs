@@ -8,7 +8,8 @@ use serde::Serialize;
 
 use super::{ContentView, ProjectionError, ResolvedAuthored, ResolvedDestination};
 use crate::workspace::{
-    InvitationSelection, NavigationEntry, ReadingAssistance, ResolvedComposition,
+    ExternalNavigationDestination, InvitationSelection, NavigationDestination, NavigationEntry,
+    ReadingAssistance, ResolvedComposition,
 };
 
 /// A page-selected invitation with its existing routed destination.
@@ -26,8 +27,28 @@ pub struct SiteNavigationEntry<'a> {
     pub key: Option<&'a Key>,
     /// Exact visible label declared by workspace composition.
     pub label: &'a str,
-    /// Already-resolved Gazette destination.
-    pub destination: ResolvedDestination<'a>,
+    /// Resolved native content or an explicit external link.
+    pub destination: SiteNavigationDestination<'a>,
+}
+
+/// The destination presented by a site menu or footer entry.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum SiteNavigationDestination<'a> {
+    /// Native content with its existing canonical and preview addresses.
+    Content(ResolvedDestination<'a>),
+    /// The configured external link, independent from Gazette routing.
+    External(&'a ExternalNavigationDestination),
+}
+
+impl<'a> SiteNavigationDestination<'a> {
+    /// The route and content when the destination belongs to the Gazette graph.
+    pub fn content(&self) -> Option<&ResolvedDestination<'a>> {
+        match self {
+            Self::Content(destination) => Some(destination),
+            Self::External(_) => None,
+        }
+    }
 }
 
 /// Search-control copy plus its optional resolved no-script HTML destination.
@@ -203,7 +224,14 @@ impl ResolvedAuthored<'_, '_> {
                 Ok(SiteNavigationEntry {
                     key: entry.key.as_ref(),
                     label: entry.label.as_str(),
-                    destination: self.chrome_destination(&entry.destination, false)?,
+                    destination: match &entry.destination {
+                        NavigationDestination::Content(id) => {
+                            SiteNavigationDestination::Content(self.chrome_destination(id, false)?)
+                        }
+                        NavigationDestination::External(destination) => {
+                            SiteNavigationDestination::External(destination)
+                        }
+                    },
                 })
             })
             .collect()
@@ -249,8 +277,8 @@ impl ResolvedAuthored<'_, '_> {
 
     /// Resolve workspace-only copy and destinations before Theme admission.
     ///
-    /// Absence remains absence. Every configured destination must already exist and
-    /// be routed; the optional no-script search destination must be a page.
+    /// Native destinations must already exist and be routed. The optional
+    /// no-script search destination must be a page.
     ///
     /// # Errors
     ///
@@ -284,7 +312,10 @@ impl ResolvedAuthored<'_, '_> {
             })
         };
         let Some(selected) = composition.chrome() else {
-            if composition.navigation().is_some() || composition.footer().is_some() {
+            if composition.navigation().is_some()
+                || composition.footer().is_some()
+                || composition.legal_footer().is_some()
+            {
                 return Err(ProjectionError::Binding {
                     id: site.clone(),
                     reason: "selected navigation or footer requires explicit shared chrome copy",
@@ -298,8 +329,16 @@ impl ResolvedAuthored<'_, '_> {
                 .navigation()
                 .map(|value| value.value().as_slice()),
         )?;
-        let footer =
+        let local_footer =
             self.chrome_entries(composition.footer().map(|value| value.value().as_slice()))?;
+        let footer = if let Some(frame) = composition.legal_footer() {
+            let mut footer = self.chrome_entries(Some(frame.credit.as_slice()))?;
+            footer.extend(local_footer);
+            footer.extend(self.chrome_entries(Some(&frame.notices))?);
+            footer
+        } else {
+            local_footer
+        };
         let search = chrome
             .shell
             .search

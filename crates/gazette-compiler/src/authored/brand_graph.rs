@@ -17,6 +17,7 @@ pub(super) struct BrandNode<'a> {
     pub brand: &'a Brand,
     pub identity: String,
     pub home: Option<&'a str>,
+    pub same_as: Vec<&'a str>,
     pub parent: Option<String>,
     pub children: Vec<String>,
     pub subject: Option<ProjectNode<'a>>,
@@ -97,6 +98,11 @@ pub(super) fn graph<'a>(
                 .clone()
                 .or_else(|| home.map(|url| format!("{url}#brand")))?,
             home,
+            same_as: workspace
+                .accounts()
+                .filter(|account| account.owner.as_ref() == Some(&brand.id))
+                .map(|account| account.profile.url.as_str())
+                .collect(),
             parent,
             children: workspace
                 .brands()

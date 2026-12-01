@@ -63,13 +63,13 @@ Pass the configured measurement ID and the resolved public canonical URL as `pub
 
 :::step "Ask for consent before loading the tag"
 
-The Theme provides the consent UI and any persistence. Call `grant()` after the reader agrees. Gazette uses Google's [basic consent model](https://developers.google.com/tag-platform/security/concepts/consent-mode), which keeps the tag unloaded before grant. A competing tag, data layer or controller causes an error.
+The Theme provides the consent UI and verifies any saved choice. Call `grant()` with that permission. A Theme can pass `grant(stillAllowed)` to check the current choice before the request and again before configuring the loaded tag. Gazette uses Google's [basic consent model](https://developers.google.com/tag-platform/security/concepts/consent-mode), which keeps the tag unloaded before grant. Once loaded, it sets all consent defaults to denied and scopes [Analytics cookies](https://developers.google.com/analytics/devguides/collection/ga4/reference/config#cookie_domain) to the current host. It then grants only analytics storage and configures the selected stream. A competing tag, data layer or controller causes an error.
 
 :::
 
 :::step "Send an event from the public page model"
 
-`event()` accepts `content_view`, `cross_site_navigate`, `cta_view`, `cta_click`, `intake_start`, `subscribe_start` and `discussion_open`. Pass public `site` and `content` IDs and, if applicable, `journey` and `button`. They have size limits. Email addresses, labels, form values and arbitrary fields fail. Calls before grant or tag completion are neither queued nor replayed.
+Pass public `site` and `content` IDs and, where applicable, `journey` and `button`. `event()` accepts `content_view`, `cross_site_navigate`, `cta_view`, `cta_click`, `intake_start`, `subscribe_start`, `discussion_open`, `read_depth`, `video_open`, `video_start`, `video_progress` and `video_complete`. Follow the [browser SDK's event fields](../sdk/js/docs/browser.md#activate-analytics-after-consent) for reading and video. Email addresses, labels, form values and arbitrary fields fail validation. Calls before grant or tag completion are neither queued nor replayed.
 
 :::
 
@@ -81,7 +81,7 @@ The Theme provides the consent UI and any persistence. Call `grant()` after the 
 
 ::::
 
-Gazette turns off automatic pageview submission. To use only the seven documented events, the property owner must also disable Enhanced Measurement and check connected-tag settings. `send_page_view: false` does not disable every automatic event. Tag completion does not confirm that Google received an event or that the property is ready. Check privacy and publisher requirements separately.
+Gazette sets `send_page_view: false` before granting analytics storage and repeats it in the stream configuration. The property owner must also disable Enhanced Measurement and check connected-tag settings to prevent automatic scroll, video and other events from overlapping with the SDK events. Check delivery in the selected property's DebugView. Tag completion establishes local readiness. Check privacy and publisher requirements separately.
 
 ## Register read-only browser tools {#webmcp-registers-only-selected-read-only-tools}
 

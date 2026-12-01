@@ -2,7 +2,9 @@
 
 use serde_json::Value;
 
-use super::{DeclarationKind, Error, Key, PathSegment, References, invalid, key};
+use super::{
+    DeclarationKind, Error, Key, PathSegment, References, WorkspaceSymbolKind, invalid, key,
+};
 
 impl References<'_, '_> {
     pub(super) fn accounts(&mut self) -> Result<(), Error> {
@@ -10,10 +12,19 @@ impl References<'_, '_> {
         for (index, account) in array(&source, "accounts").iter().enumerate() {
             if let Some(owner) = account.get("owner") {
                 let owner: Key = serde_json::from_value(owner.clone()).map_err(|_| invalid())?;
-                self.add(
-                    DeclarationKind::Principal,
+                let kind = if self.lookup.contains_key(&(
+                    WorkspaceSymbolKind::Declaration(DeclarationKind::Brand),
+                    owner.as_str(),
+                )) {
+                    DeclarationKind::Brand
+                } else {
+                    DeclarationKind::Principal
+                };
+                self.add_declaration(
+                    kind,
                     &owner,
                     &[key("accounts"), PathSegment::Index(index), key("owner")],
+                    true,
                 )?;
             }
         }
@@ -63,9 +74,16 @@ impl References<'_, '_> {
         };
         path.push(key("accounts"));
         for (index, account) in accounts.iter().enumerate() {
-            let id: Key = serde_json::from_value(account.clone()).map_err(|_| invalid())?;
+            let id: Key = serde_json::from_value(account.get("id").unwrap_or(account).clone())
+                .map_err(|_| invalid())?;
             path.push(PathSegment::Index(index));
+            if account.is_object() {
+                path.push(key("id"));
+            }
             self.add(DeclarationKind::Account, &id, &path)?;
+            if account.is_object() {
+                path.pop();
+            }
             path.pop();
         }
         Ok(())

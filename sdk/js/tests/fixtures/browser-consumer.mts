@@ -39,6 +39,18 @@ const tools = {
 export function selectAnalytics(window: Window): AnalyticsController {
   return createAnalytics(analytics, window);
 }
+export function startAnalytics(controller: AnalyticsController, stillAllowed: () => boolean) {
+  return controller.grant(stillAllowed);
+}
+export function sendMeasurements(controller: AnalyticsController) {
+  const coordinates = { site: 'site:one', content: 'content:guide' };
+  const video = 'content:guide#component-1';
+  controller.event('read_depth', { ...coordinates, percent: 100 });
+  controller.event('video_open', { ...coordinates, video: 'aB9-zY3_Xw0' }, { onProcessed() {} });
+  controller.event('video_start', { ...coordinates, video });
+  controller.event('video_progress', { ...coordinates, video, percent: 75 });
+  controller.event('video_complete', { ...coordinates, video });
+}
 export function selectWebMcp(document: Document): Promise<WebMcpRegistration> {
   return registerReadOnlyTools(document, tools);
 }
@@ -69,6 +81,20 @@ export function rejectedBrowserTypes(controller: AnalyticsController, registrati
   controller.event('automatic_click', { site: 'site:one', content: 'content:guide' });
   // @ts-expect-error Public event coordinates require a content identity.
   controller.event('content_view', { site: 'site:one' });
+  const coordinates = { site: 'site:one', content: 'content:guide' };
+  const video = 'content:guide#component-1';
+  // @ts-expect-error Read depth requires a milestone.
+  controller.event('read_depth', coordinates);
+  // @ts-expect-error Ordinary page views have no milestone.
+  controller.event('content_view', { ...coordinates, percent: 25 });
+  // @ts-expect-error Video progress stops at 75 percent.
+  controller.event('video_progress', { ...coordinates, video, percent: 100 });
+  // @ts-expect-error Video completion requires a video identity.
+  controller.event('video_complete', coordinates);
+  // @ts-expect-error Video completion does not take a percent.
+  controller.event('video_complete', { ...coordinates, video, percent: 100 });
+  // @ts-expect-error Completion requires a function in the transport option.
+  controller.event('video_open', { ...coordinates, video }, { onProcessed: 'complete' });
   // @ts-expect-error Analytics status is immutable.
   controller.status().consent = 'granted';
   // @ts-expect-error The exported vocabulary is immutable.

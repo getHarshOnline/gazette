@@ -14,6 +14,7 @@ mod manual;
 mod markdown;
 mod openapi;
 mod output;
+mod provider_math;
 mod rustdoc;
 mod sphinx;
 mod swagger;

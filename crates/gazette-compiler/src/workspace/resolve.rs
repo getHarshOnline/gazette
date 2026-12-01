@@ -131,7 +131,7 @@ pub(super) fn workspace(
         |value| &value.id,
         &mut errors,
     );
-    let accounts = super::accounts::resolve(declaration.accounts, &principals, &mut errors);
+    let accounts = super::accounts::resolve(declaration.accounts, &mut errors);
     super::publication_defaults::validate_accounts(
         declaration.defaults.as_ref(),
         &declaration.publishers,
@@ -385,8 +385,8 @@ pub(super) fn workspace(
         }
     }
     let mut brands = index(declared_brands, "brands", |value| &value.id, &mut errors);
+    super::accounts::validate_owners(&accounts, &principals, &brands, &mut errors);
     super::accounts::select(&accounts, &mut brands, &mut errors);
-    super::brands::validate(&brands, &mut errors);
     for principal in principals.values() {
         let website_valid = match &principal.website {
             None => true,
@@ -580,6 +580,14 @@ pub(super) fn workspace(
         }
     }
 
+    super::legal::bind_pairs(
+        declaration.legal_pairs,
+        &principals,
+        &sources,
+        &mut brands,
+        &mut errors,
+    );
+    super::brands::validate(&brands, &mut errors);
     super::legal::validate(&brands, &sources, &mut errors);
     super::documentation::validate(&brands, &projects, &sources, &mut errors);
     let documentation_mounts = super::documentation_mounts::resolve(
@@ -838,7 +846,8 @@ pub(super) fn workspace(
         errors.dedup();
         return Err(Error::Invalid(errors));
     }
-    let site_compositions = super::composition::resolve(&declaration.composition, &sites, limits)?;
+    let site_compositions =
+        super::composition::resolve(&declaration.composition, &sites, &brands, limits)?;
     for (site, composition) in &site_compositions {
         super::composition::validate_resolved(site, composition, &mut errors);
     }

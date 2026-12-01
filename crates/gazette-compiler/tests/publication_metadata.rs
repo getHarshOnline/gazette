@@ -121,6 +121,47 @@ fn account_ownership_reaches_json_ld_while_displayed_shared_accounts_do_not() {
 }
 
 #[test]
+fn brand_account_identity_is_direct_on_its_owner_even_when_another_site_displays_it() {
+    let config = configuration().replace(
+        "site='site:two'\npublic_base_url",
+        "site='site:two'\naccounts=[{id='account:newsletter',shortcut='https://medium.two.test/'}]\npublic_base_url",
+    ) + "\n[[accounts]]\nid='account:newsletter'\nplatform='medium'\nurl='https://medium.com/one'\nowner='brand:parent'\n";
+    let compiled = compilation(&config);
+    let files = files();
+    let corpus = corpus(&files);
+    let resolved = authored::resolve(&compiled, &corpus, Default::default()).unwrap();
+    for (content, brand_id) in [
+        ("content:one-home", "https://one.test/mount/welcome/#brand"),
+        ("content:two-home", "https://two.test/other/home/#brand"),
+    ] {
+        let projection = resolved
+            .project_page(&key(content), &raster::unavailable, &Comrak)
+            .unwrap();
+        let page = json!(projection.json_ld().public());
+        let graph = page["@graph"].as_array().unwrap();
+        let brand = graph.iter().find(|node| node["@id"] == brand_id).unwrap();
+        assert_eq!(brand["@type"], "Brand");
+        assert!(!page.to_string().contains("https://medium.two.test/"));
+        if content == "content:one-home" {
+            assert_eq!(brand["sameAs"], json!([{"@id":"https://medium.com/one"}]));
+            assert_eq!(
+                graph
+                    .iter()
+                    .filter(|node| node.get("sameAs").is_some())
+                    .count(),
+                1
+            );
+        } else {
+            assert!(!page.to_string().contains("https://medium.com/one"));
+            assert!(brand.get("sameAs").is_none());
+            let metadata = json!(projection)["site"]["metadata"]["social"]["medium"].clone();
+            assert_eq!(metadata["url"], "https://medium.com/one");
+            assert_eq!(metadata["shortcut"], "https://medium.two.test/");
+        }
+    }
+}
+
+#[test]
 fn retained_metadata_is_shared_by_page_discovery_selection_inspection_and_native_schema() {
     let compiled = compilation(configuration());
     let files = files();

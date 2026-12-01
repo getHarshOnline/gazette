@@ -24,3 +24,12 @@ fn native_companions_have_exact_literal_ignore_paths_and_shared_bounds() {
             .is_err()
     );
 }
+
+#[test]
+fn retained_native_title_reads_the_optional_scalar_envelope() {
+    for description in [None, Some("Use \"quoted\" text.")] {
+        let markdown = titled_markdown("Start", description, "Body").unwrap();
+        assert_eq!(native_markdown_title(&markdown).as_deref(), Some("Start"));
+    }
+    assert!(native_markdown_title("---\ntitle: \"Start\"\ndescription: false\n---\n\n").is_none());
+}
