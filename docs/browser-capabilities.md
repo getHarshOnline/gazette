@@ -110,6 +110,6 @@ The test requires a Chrome build with the experimental WebMCP API. It enables th
 
 ## Subscriptions are not implemented by these clients
 
-Enabled subscription processing remains explicitly unsupported. Neither module creates a signup form, calls Apps Script, selects a Sheet or infers double opt-in and unsubscribe behavior. Contact links remain ordinary configured email links.
+Enabling subscription processing is explicitly unsupported. Neither module creates a signup form, calls Apps Script, selects a Sheet or infers double opt-in and unsubscribe behavior. Contact links remain ordinary configured email links.
 
 See [workspace configuration](workspace.md) and [the Theme contract](theme-reference.md) for the surrounding composition boundaries.

@@ -61,7 +61,7 @@ The examples show declaration shape, not a complete production configuration; al
 - Source references in **all** package bindings are checked, including defaults shadowed by every site. Missing sources, owners and misspelled variants fail rather than discovering a substitute.
 - Required/optional expresses selected policy only. Optional does not authorize arbitrary degradation or provider substitution. Source reads require the explicit acquisition operation below. Provider execution, resource compilation and certification remain separate later phases.
 
-Per-site expansion is bounded before cloning each retained selection. Caller TOML `nodes` independently caps total resolved Theme/plugin/capability/resource entries; caller `source_bytes` independently caps their logical site, selection, package, provider, source and palette key bytes. These are separate from input parsing budgets. Exceeding either yields `workspace_limit`, never a partial site set. The source digest retains exact bytes; equivalent declarations can yield identical resolved values with different source digests.
+Per-site expansion is bounded before each retained selection is cloned. The caller's TOML `nodes` limit independently caps the total number of resolved Theme, plugin, capability and resource entries, and its `source_bytes` limit independently caps the bytes of their logical site, selection, package, provider, source and palette keys. These are separate from input parsing budgets. Exceeding either yields `workspace_limit`, never a partial site set. The source digest retains exact bytes; equivalent declarations can yield identical resolved values with different source digests.
 
 ### Let a Theme supply its resources
 
@@ -98,11 +98,11 @@ The same selectors work with `--publication` and its review or registry projecti
 
 This operation compiles the whole workspace before reading the effective Theme package graph and the explicitly enabled plugin packages. Capability-provider and resource references must point into that admitted package set; they never activate a package implicitly. It captures each exact source key once, including shared resource inputs mounted by selected Theme packages and their admitted dependency closure, preserving all consuming selections and their origins in the compiled configuration. Different keys are not merged just because paths or commits match. Disabled, shadowed and other-site sources are not opened; their configuration references still must be valid. Each selected repository or parent-pinned submodule uses the same confined, exact-pin reader as documentation acquisition.
 
-The Rust SDK's `build::acquire_composition` returns an `AcquiredInputs` with retained bytes keyed by source identity, not invented documentation placements. Its `inspect()` projection matches CLI JSON and includes configuration and native verification but not file payloads. This is private operator evidence: configured paths remain present, so do not publish the report. Later native changes cannot alter the retained capture; a new acquisition performs new verification.
+The Rust SDK's `build::acquire_composition` returns an `AcquiredInputs` with retained bytes keyed by source identity, not invented documentation placements. Its `inspect()` projection matches CLI JSON and includes configuration and native verification but not file payloads. The report contains your configured paths, so keep it private. The capture keeps the bytes it read, so later changes to the files leave it unchanged; run acquisition again to read and verify the new files.
 
 `--max-placements` bounds unique source keys for this operation before any native read. `--max-acquired-entries` and `--max-acquired-bytes` bound aggregate retained inventory, tightening each native capture to the remaining allowance. Per-source limits remain enforced, including a separate per-source Git metadata allowance. All selected sources must succeed, even if a consuming capability is optional; failure returns no successful subset, fallback or implicit degradation.
 
-The operation cannot be combined with documentation acquisition/parsing or origin queries. It writes nothing, executes no provider, accesses no network and does not certify a build. An empty effective composition returns an empty capture, not a usable Theme. Capture alone does not verify Theme/plugin/provider identity, named palette membership or compatibility.
+The operation cannot be combined with documentation acquisition/parsing or origin queries. The operation only reads: it writes nothing, runs no provider, uses no network and certifies no build. An empty effective composition returns an empty capture, which the manifest check below refuses because it holds no Theme. Capture does not verify Theme, plugin and provider identity, named palette membership or compatibility; the checks that follow begin with [the package manifests](#validate-the-complete-selected-package-set).
 
 ### Check captured package declarations
 
@@ -178,7 +178,7 @@ Mounted `dot-image` resources use the same explicit diagram acquisition as packa
 gazette check --stdin --acquire-composition example:site --check-composition < workspace.toml
 ```
 
-The Rust equivalent is `acquired.check_metadata(toml::Limits::default())`. It borrows retained source bytes and parses each selected manifest once using the shared TOML parser. `metadata.inspect()` returns the acquisition evidence and Theme/plugin package maps keyed by their canonical package identities, with exact source bindings, manifest paths, digests and parsed declarations. Theme entries also expose retained resource-input origins. This is private operator output, not suitable for public publication; it is not a public manifest-AST or byte-coordinate accessor.
+The Rust equivalent is `acquired.check_metadata(toml::Limits::default())`. It borrows retained source bytes and parses each selected manifest once using the shared TOML parser. `metadata.inspect()` returns the acquisition evidence and Theme/plugin package maps keyed by their canonical package identities, with exact source bindings, manifest paths, digests and parsed declarations. Theme entries also expose retained resource-input origins. Like the acquisition report, this output is private, and it is not a public manifest-AST or byte-coordinate accessor.
 
 Complete manifests reject unknown fields, duplicate set entries, empty provider capability lists and invalid resource recipes, even in unselected declarations. Effective selection then requires:
 
@@ -204,7 +204,7 @@ This performs the same complete metadata check, then compiles only the effective
 
 Every regular file inside each admitted package's selected template subtree is parsed, including nonstandard suffixes; invalid unused templates fail compilation. Gazette strips that package's template-directory prefix and mounts the retained name beneath its declared virtual namespace. Includes, inheritance and root entry selection therefore use `<namespace>/<subtree-relative-name>`, never an unqualified subtree-relative name. Metadata, capability inputs and sibling directories outside the declared template roots are not templates. The SDK returns an owned compiled Theme that can render supplied presentation context after the retained acquisition is dropped or native files change.
 
-The CLI returns the same private compilation evidence as the SDK: configuration digest, site/Theme/palette selection, source coordinates and full-tree identity, manifest path/digest, selected directory and template-tree identity. Native paths make this operator evidence, not public output. It proves neither palette behavior, capability execution nor admitted content-to-page projection. See the [rendering contract](tera.md) for escaping, bounded-output and trusted-template limits.
+The CLI returns the same private compilation evidence as the SDK: configuration digest, site/Theme/palette selection, source coordinates and full-tree identity, manifest path/digest, selected directory and template-tree identity. Like the acquisition report, this one contains native paths, so keep it private. It proves neither palette behavior, capability execution nor admitted content-to-page projection. See the [rendering contract](tera.md) for escaping, bounded-output and trusted-template limits.
 
 ## Choose a template for one page {#per-content-presentation-selection}
 
@@ -346,7 +346,7 @@ The destination must resolve to existing routed content. Each page override must
 
 ## Project resource destinations
 
-Optional project `resources` declare independent navigation roles. The existing `repository` remains repository metadata; `resources.github` instead declares a GitHub navigation endpoint when no repository is established. Both together are refused, so there is one configured source of the GitHub action. These fields select no acquisition, deployment, public availability or implementation state.
+Optional project `resources` declare independent navigation roles. The existing `repository` remains repository metadata; `resources.github` instead declares a GitHub navigation endpoint when no repository is established. Both together are refused, so there is one configured source of the GitHub action. These fields declare navigation only, and set no acquisition, deployment, public availability or implementation state.
 
 ```toml
 [[projects]]

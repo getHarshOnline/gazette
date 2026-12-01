@@ -1,6 +1,6 @@
 # Generate API reference beside the developer guides
 
-These tools generate reference from selected Rust or TypeScript code. Gazette’s configured generator runner retains the input and native output, then its documentation converter assembles the reference beside authored Markdown guides. The workspace chooses the modules, chapter order and navigation. Generated reference remains build output; it does not replace the guides or become checked-in source.
+These tools generate reference from selected Rust or TypeScript code. Gazette’s configured generator runner retains the input and native output, then its documentation converter assembles the reference beside authored Markdown guides. The workspace chooses the modules, chapter order and navigation. Generated reference stays build output and is never checked in.
 
 | Input | Provider | Guide |
 | --- | --- | --- |
@@ -9,11 +9,11 @@ These tools generate reference from selected Rust or TypeScript code. Gazette’
 
 ## Generate Rust reference
 
-Use `rustdoc.py` through the configured runner with a complete captured source tree, its lockfile and a `rustdoc.json` selecting one library package. Pass installed tools through explicit `--cargo`, `--rustc` and `--rustdoc` arguments when their paths come from machine bindings. Existing tool selections in JSON remain supported; conflicting declarations fail before preparation. Python 3.12 or newer and a provisioned nightly Rust toolchain are required. Cargo runs offline with the lockfile enforced; tool installation is separate from generation. The [Rustdoc guide](../../docs/documentation-generators.md#configure-a-rustdoc-job) supplies the configuration and executable pins.
+Use `rustdoc.py` through the configured runner with a complete captured source tree, its lockfile and a `rustdoc.json` selecting one library package. Pass installed tools through explicit `--cargo`, `--rustc` and `--rustdoc` arguments when their paths come from machine bindings. Existing tool selections in the JSON configuration remain supported; conflicting declarations fail before preparation. Python 3.12 or newer and a provisioned nightly Rust toolchain are required. Cargo runs offline with the lockfile enforced; tool installation is separate from generation. The [Rustdoc guide](../../docs/documentation-generators.md#configure-a-rustdoc-job) supplies the configuration and executable pins.
 
-The provider uses Cargo’s actual dependency artifacts and exact package versions to choose documentation roots, including renamed dependencies and multiple versions of one crate. It keeps the original input intact and appends hidden documentation imports only to a prepared copy of the library root. The native HTML, original/prepared identities, dependency identities and tool output remain in the existing job result. Broken comment links fail Rustdoc; unresolved local pages or fragments fail target assembly.
+The provider uses Cargo’s actual dependency artifacts and exact package versions to choose documentation roots, including renamed dependencies and multiple versions of one crate. It keeps the original input intact and appends hidden documentation imports only to a prepared copy of the library root. The existing job result keeps the native HTML, the identities of the original input, the prepared copy and each dependency, and the tool output. Broken comment links fail Rustdoc; unresolved local pages or fragments fail target assembly.
 
-For Gazette’s Rust SDK, capture the selected repository and choose `sdk/rust/Cargo.toml` with the `native-local` feature. Select `reference/gazette_sdk` from the output as `rustdoc-html`. The assembled API retains declarations and examples; prepared files, receipts and logs stay with the private job result. The provider’s focused checks run with:
+For Gazette’s Rust SDK, capture the selected repository and choose `sdk/rust/Cargo.toml` with the `native-local` feature. Select `reference/gazette_sdk` from the output as `rustdoc-html`. The assembled API keeps declarations and examples; prepared files, run records and logs stay with the private job result. The provider’s focused checks run with:
 
 ```sh
 python3 -B -m unittest discover -s test -p test_rustdoc.py

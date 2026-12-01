@@ -95,6 +95,7 @@ impl Serialize for Owner<'_, '_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
         self.1.write_fields(&mut map)?;
+        super::super::write_appointment(&mut map, self.0.appointment.map(|url| url.as_str()))?;
         map.serialize_entry(
             "brand",
             &Sequence(

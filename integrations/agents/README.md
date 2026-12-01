@@ -4,7 +4,7 @@ Gazette meets each actor where it works, with the same publication model behind 
 
 Open a publication folder containing `gazette.toml`, then connect Gazette to Claude Code or Codex. This plugin supplies one Gazette skill and one local MCP server to both hosts. Claude Code also receives language-server settings for configured Markdown, TOML and notebook files. Gazette reads the sources declared by the publication; no generated file list is needed.
 
-This is a source-checkout integration under qualification. The package does not install the Gazette executable. Installation and removal have been checked in isolated Claude Code and Codex homes. Claude connected to the installed MCP server; Codex discovered the installed skill and invoked a Gazette tool. Real-model use, Claude language-server feedback and matching page diagnostics across the interfaces still need qualification.
+This integration is under qualification. It runs from a Gazette source checkout with an executable you build yourself; the package does not install it. Installation and removal have been checked in isolated Claude Code and Codex homes. Claude connected to the installed MCP server; Codex discovered the installed skill and invoked a Gazette tool. Real-model use, Claude language-server feedback and matching page diagnostics across the interfaces still need qualification.
 
 ## Prepare the executable
 
@@ -33,9 +33,9 @@ claude plugin marketplace add /path/to/gazette --scope project
 claude plugin install gazette@gazette-local --scope project
 ```
 
-Start a new Claude session in the publication folder. Check `/mcp` for the Gazette connection and `/plugin` for loading errors. The plugin passes explicit discovery and read settings to `gazette lsp`; an empty initialization request remains unsupported. The directory must contain `gazette.toml`. Use a separate project scope for unrelated repositories, and resolve any other plugin claiming the same file extensions before relying on feedback.
+Start a new Claude session in the publication folder. Check `/mcp` for the Gazette connection and `/plugin` for loading errors. The plugin passes explicit discovery and read settings to `gazette lsp`, which needs them: the server does not accept an empty initialization request. The directory must contain `gazette.toml`. Use a separate project scope for unrelated repositories, and resolve any other plugin claiming the same file extensions before relying on feedback.
 
-Ask Claude to check the publication and explain a diagnostic. To exercise language-server feedback, edit a disposable page to reference a missing identity, confirm the reported location and repair it. MCP and LSP currently use separate sessions, so a saved-file check cannot establish what is in an unsaved editor buffer.
+Ask Claude to check the publication and explain a diagnostic. To exercise language-server feedback, edit a disposable page to reference a missing identity, confirm the reported location and repair it. MCP and LSP use separate sessions for now, so a saved-file check sees only saved files, not what is in an unsaved editor buffer.
 
 Remove an installed project plugin from that publication folder with:
 

@@ -139,7 +139,7 @@ The compiler assigns anchors, admits the explicit excerpt marker and resolves re
 
 Whole-source inspection retains unused definitions and references. Safety checks cover that source before resolution callbacks, including content after an excerpt. Published body text comes from the normalized emitted structure used for HTML, so omitted definition text cannot silently enter search or feeds.
 
-Adapter locations identify containing constructs unless exact lexical bytes were separately verified. UTF-8 range validity is not edit authorization. Decoded notebook-cell text is not raw notebook JSON; adding a parent offset cannot establish that relationship. Generated-origin mapping remains separate work. Versioned authored-source editor sessions reuse these facts through the [shared LSP/MCP authoring contract](lsp.md); they do not manufacture missing origin evidence or grant edit authority.
+Adapter locations identify containing constructs unless exact lexical bytes were separately verified. UTF-8 range validity is not edit authorization. Decoded notebook-cell text is not raw notebook JSON; adding a parent offset cannot establish that relationship. Mapping generated text back to its origin is separate work. Versioned authored-source editor sessions reuse these facts through the [shared LSP/MCP authoring contract](lsp.md); where a location has no retained origin, the session reports none, and it gives no permission to edit.
 
 ### Math generation and source binding
 
@@ -147,11 +147,11 @@ The math profile recognizes native dollar, math-code and fenced `math` construct
 
 Workspace `math_typesetter` selects a pinned native interpreter plus an exact configured source and capture-relative entrypoint. Publication acquisition retains that complete renderer/import tree once. The process adapter materializes only those retained bytes in a fresh private tree, prepends the retained entrypoint to the configured arguments, verifies the materialized tree after execution and removes it before returning success. The original native resource path is never reopened. The shared local publication/preparation recipe independently selects `math_generation`, whose `allow_execute` and finite request, time, formula and output limits govern the effect. Omission performs no acquisition. CLI site-set rendering, SDK rendering and preview use this acquisition phase before pure compilation; renderers never invoke the tool. Results and exact request/response observations are retained once for the complete captured corpus and reused across site views.
 
-The capture evidence carries the typesetter tree identity and entrypoint independently from the interpreter/command digest. An interpreter pin alone still does not attest scripts or imports; the retained resource binding supplies that separate evidence. Retention does not establish generator admission or publication approval.
+The capture evidence carries the typesetter tree identity and entrypoint independently from the interpreter/command digest. Pinning the interpreter says nothing about the scripts or imports it runs; the retained resource binding identifies those. Admitting the generator and approving publication are separate steps from retaining this binding.
 
 ### Use the opening heading {#opening-heading-projection}
 
-When the first top-level emitted block is an H1, the same formatter records the byte immediately after its closing tag. It preserves the resolved anchor, inline formatting and link annotations. A later, nested or lowered heading does not become the opening. This constant-size boundary is internal evidence, not a source coordinate or an HTML-parser instruction. The compiler can expose borrowed `opening.heading_html` and `opening.remainder_html` from the complete `body_html`; neither a second rendering nor a second retained body is required. Ordinary output limits still apply, and complete serialized models charge both representations.
+When the first top-level emitted block is an H1, the same formatter records the byte immediately after its closing tag. It preserves the resolved anchor, inline formatting and link annotations. A later, nested or lowered heading does not become the opening. This fixed-size boundary is an internal offset into the rendered body, separate from source coordinates and HTML-parser instructions. The compiler can expose borrowed `opening.heading_html` and `opening.remainder_html` from the complete `body_html`; neither a second rendering nor a second retained body is required. Ordinary output limits still apply, and complete serialized models charge both representations.
 
 ### Render a component {#component-projection}
 
@@ -165,15 +165,15 @@ Ordered `{name, arguments}` records pass from the same `RenderedMarkdown` into s
 
 ### Interaction compilation
 
-The retained publication build compiles a deterministic page-local bootstrap through the existing JavaScript compiler and shared resource evidence validator. Its imports bind to the exact selected module closure; missing or disabled bindings fail rather than trigger discovery. The generated bootstrap has separate private `islands` evidence: its generated tree identity, source digest, compiler profile and resource record are not forged captured-authored provenance.
+The retained publication build compiles a deterministic page-local bootstrap through the existing JavaScript compiler and shared resource evidence validator. Its imports bind to the exact selected module closure; missing or disabled bindings fail rather than trigger discovery. The generated bootstrap has its own private `islands` record of its generated tree identity, source digest, compiler profile and resource record. It is kept apart from the record of captured authored sources, so generated code is not recorded as authored.
 
 ### Find which footnotes appear {#emitted-footnote-closure}
 
-Gazette derives an emitted footnote closure from retained source structure rather than trusting adapter counts that include references inside unused definitions or image labels. Reachable nested definitions retain deterministic ordinals and backlinks; unreachable and image-label occurrences remain inspectable source evidence but cannot create rendered notes or orphan backlinks. Duplicate lexical attributes and consumed reference definitions still require source-level evidence beyond a normalized adapter field.
+Gazette derives an emitted footnote closure from retained source structure rather than trusting adapter counts that include references inside unused definitions or image labels. Reachable nested definitions keep deterministic ordinals and backlinks; unreachable and image-label occurrences stay visible to source inspection but cannot create rendered notes or orphan backlinks. Duplicate lexical attributes and consumed reference definitions still require source-level evidence beyond a normalized adapter field.
 
 ### Images in the rendered model
 
-Emitted Markdown image uses have a separate bounded projection from static assets. `RenderedMarkdown.images` preserves source traversal, exact resolved destination, plain image-label text (including a deliberately empty alt), optional title and an optional hosted occurrence address. A hosted image carries the same address in `data-gazette-image`. Only emitted image constructs enter this list; an unused definition, ordinary download link, package sibling or compiled resource alone does not. This is not media inspection or a claim about remote resource existence.
+Emitted Markdown image uses have a separate bounded projection from static assets. `RenderedMarkdown.images` preserves source traversal, exact resolved destination, plain image-label text (including a deliberately empty alt), optional title and an optional hosted occurrence address. A hosted image carries the same address in `data-gazette-image`. Only emitted image constructs enter this list; an unused definition, ordinary download link, package sibling or compiled resource alone does not. This projection does not inspect the image files or check that a remote image exists.
 
 ### Declare image renditions
 

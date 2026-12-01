@@ -1,6 +1,6 @@
 # Preparing deployment files
 
-Gazette prepares deployment files inside the same bounded output tree as pages, resources and discovery documents. Rendering does not deploy a site, change a domain, contact an account or approve publication. The existing local and candidate content selections still decide which pages enter that tree.
+Gazette prepares deployment files inside the same bounded output tree as pages, resources and discovery documents. Rendering writes the files and stops there. Deploying a site, changing a domain, contacting an account and approving publication are separate steps. The local and candidate content selections decide which pages enter that tree.
 
 ## Hosting files
 
@@ -56,6 +56,6 @@ web_manifest = { enabled = true, short_name = 'Example' }
 
 A Theme can declare `render.not_found = 'not-found.html'`. This recipe inherits through explicit Theme dependencies and produces `404.html`. It receives the ordinary `presentation` context, including publication metadata, chrome, selected resources and discovery links, with `presentation.surface.kind = 'not-found'`. The top-level `site` field carries the publication site key. Its page-specific fields are `not_found.url`, `not_found.home_url` and nullable `not_found.search_url`. These are absolute addresses, so navigation still works when a host serves the page for a deeply nested unknown URL.
 
-The missing page has no invented authored content identity. Its private render evidence records the template, model digest and exact output digest separately from authored pages. Native preview serves those same retained bytes with status 404 for an unknown page address. A Theme without this recipe keeps the preview's plain fallback and emits no `404.html`.
+The missing page has no authored content identity of its own. Gazette's private render evidence keeps its template, model digest and exact output digest apart from the authored pages. Native preview serves those same retained bytes with status 404 for an unknown page address. A Theme without this recipe keeps the preview's plain fallback and emits no `404.html`.
 
 Related contracts: [workspace presentation](workspace-presentation.md), [Theme reference](theme-reference.md) and [preview](preview.md).

@@ -80,6 +80,72 @@ fn compilation(config: &str) -> workspace::Compilation {
 }
 
 #[test]
+fn appointment_contact_belongs_to_the_publication_owner_on_its_identity_pages() {
+    let config = configuration()
+        .replace(
+            "id='owner:one'\nkind='person'\n",
+            "id='owner:one'\nkind='person'\nwebsite={kind='site',site='site:one'}\n",
+        )
+        .replace(
+            "id='brand:parent'\n",
+            "id='brand:parent'\nowner='owner:one'\n",
+        )
+        .replace(
+            "id='brand:child'\n",
+            "id='brand:child'\nowner='owner:one'\n",
+        )
+        .replace(
+            "discovery='hi@one.test'}",
+            "discovery='hi@one.test',appointment='https://meet.one.test/'}",
+        );
+    let mut fixtures = files();
+    fixtures.push((
+        "one/about.md",
+        page("content:one-about", "site:one", "About", Some("/about/"))
+            .replace("structure={kind='page',family={kind='article'}}",
+                "schema_type='ProfilePage'\nsubject={kind='principal',principal='owner:one'}\nstructure={kind='page',family={kind='utility'}}"),
+    ));
+    let corpus = corpus(&fixtures);
+    let compiled = compilation(&config);
+    let resolved = authored::resolve(&compiled, &corpus, Default::default()).unwrap();
+    let public_page = |id| {
+        let page = resolved
+            .project_page(&key(id), &raster::unavailable, &Comrak)
+            .unwrap();
+        json!(page.json_ld().public())
+    };
+    let home = public_page("content:one-home");
+    let person = home["@graph"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["@type"] == "Person")
+        .unwrap();
+    assert_eq!(
+        person["contactPoint"],
+        json!({
+            "@type": "ContactPoint",
+            "contactType": "appointments",
+            "url": "https://meet.one.test/",
+        })
+    );
+    let about = public_page("content:one-about");
+    assert_eq!(about["@type"], "ProfilePage");
+    assert_eq!(about["mainEntity"]["@id"], person["@id"]);
+    assert_eq!(about["mainEntity"]["contactPoint"], person["contactPoint"]);
+    for id in ["content:article", "content:two-home"] {
+        assert!(!public_page(id).to_string().contains("meet.one.test"));
+    }
+    assert!(
+        workspace::compile(
+            &config.replace("https://meet.one.test/", "http://meet.one.test/"),
+            Default::default()
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn account_ownership_reaches_json_ld_while_displayed_shared_accounts_do_not() {
     let config = format!(
         "{}\n[[accounts]]\nid='account:owned'\nplatform='github'\nhandle='owned'\nowner='owner:one'\n[[accounts]]\nid='account:shared'\nplatform='x'\nhandle='shared'\n",

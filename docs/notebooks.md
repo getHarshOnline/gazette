@@ -50,17 +50,17 @@ Candidate selection independently includes each notebook input. Including its pa
 
 ## Supported static outputs {#native-static-profile}
 
-The built-in `gazette.notebook-static/1;nbformat/4.5` renderer consumes the retained JSON tree. Its Markdown uses the same explicitly supplied Comrak adapter and compiler admission path as ordinary documents, not an ambient Python runtime or a second Markdown implementation. Notebook source/schema identities, renderer profile and exact HTML/text hashes remain private per-page build evidence. Stored raster evidence additionally records each exact encoded image identity, dimensions and decoder.
+The built-in `gazette.notebook-static/1;nbformat/4.5` renderer consumes the retained JSON tree. Its Markdown uses the same explicitly supplied Comrak adapter and compiler admission path as ordinary documents, not an ambient Python runtime or a second Markdown implementation. Gazette keeps the notebook's source and schema identities, the renderer profile and the exact HTML and text hashes in the page's private build evidence. For stored images it also keeps each encoded image's exact identity, its dimensions and the decoder used.
 
 The current profile displays Markdown and code cells, stored streams/errors, and supported plain-text/Markdown/inert-HTML/JSON/PNG/JPEG results without invoking a kernel. Code and textual outputs are escaped. Cell order and stored output order are preserved; unsupported alternative MIME representations are not hidden by selecting a convenient `text/plain` fallback. Notebook Markdown uses the shared renderer's namespaced headings, footnotes and fragment links. Local companion references use the owning source's explicit static-asset mapping, as described below. Literal HTTP(S) Markdown links/image references remain references: no remote bytes are acquired or validated, and emitting their URL is not image admission.
 
-This is the complete Gazette 0.1 static profile, not arbitrary notebook execution or nbconvert compatibility. Raw cells, active or out-of-profile HTML, SVG, widgets and other unqualified MIME formats fail explicitly. They are deliberate profile exclusions rather than silently deferred advertised capabilities. Mathematical typesetting is available only through retained Markdown content; interactive execution capabilities are not inferred.
+That is the complete Gazette 0.1 static profile: it shows saved results without running them, and it does not aim for nbconvert compatibility. Raw cells, active or out-of-profile HTML, SVG, widgets and other MIME formats outside the profile fail with an explicit error, by design. Mathematical typesetting is available only through retained Markdown content; interactive execution capabilities are not inferred.
 
 ### Link companion files {#retained-companion-assets}
 
 Markdown images and supported static downloads resolve relative to the notebook's own retained file, not the embedding page. The target must stay within that page's exact configured source capture and occur in its selected `static_assets` plan. The existing asset resolver owns decoding, confinement, public addresses and retained-byte lookup; notebook rendering adds no second resource registry. Percent-encoded filenames and query/fragment suffixes use the same rules as ordinary authored assets. Cross-source substitutes, traversal, unsupported, missing, unmapped or excluded companions fail the complete render before staging. Candidate selection cannot restore an excluded companion through a notebook.
 
-Repeated notebook/body references share one page asset relationship and one site asset record/output. Theme and machine projections receive those same records. Static transport preserves exact captured bytes; it does not establish raster decoding, MIME safety, disclosure or rights approval. Authored data URIs remain unsupported. The standalone notebook renderer stays strict unless its caller explicitly supplies retained-source mappings.
+Repeated notebook/body references share one page asset relationship and one site asset record/output. Theme and machine projections receive those same records. Static transport copies the captured bytes exactly, without checking that they decode as images or approving their MIME safety, disclosure or rights. Authored data URIs remain unsupported. The standalone notebook renderer stays strict unless its caller explicitly supplies retained-source mappings.
 
 ### Cell-local image attachments
 
@@ -68,7 +68,7 @@ A Markdown cell may supply its own `attachments` dictionary and refer to an imag
 
 Each dictionary entry must contain exactly one `image/png` or `image/jpeg` representation. The existing Base64 and raster decoder described below validates every entry, including unused ones. Empty, unsupported or multiple-representation bundles fail rather than silently choosing a representation. Missing references and corrupt images fail the complete notebook; ordinary links cannot use the image-only attachment exception.
 
-The shared Markdown renderer binds each emitted image occurrence to a private, byte-verified image transport. It preserves image position, authored alt text, titles and surrounding formatting; code examples are not rewritten. Only referenced images are emitted. All validated attachments retain private decoder evidence, while search receives the Markdown alternative text, not Base64 or an invented caption. Identical attachment names in different cells remain independent. Ordinary Markdown and arbitrary resolver-returned data URLs retain their existing refusal rules. No new renderer, image parser, native read or public-admission shortcut is added.
+The shared Markdown renderer binds each emitted image occurrence to a private, byte-verified image transport. It preserves image position, authored alt text, titles and surrounding formatting; code examples are not rewritten. Only referenced images are emitted. All validated attachments retain private decoder evidence, while search receives the Markdown alternative text, not Base64 or an invented caption. Identical attachment names in different cells remain independent. Ordinary Markdown and arbitrary resolver-returned data URLs retain their existing refusal rules. Attachments go through the shared renderer and image parser, add no native read and face the same public admission as any other image.
 
 ### Stored Markdown outputs
 
@@ -131,7 +131,7 @@ Every notebook selected for a site must be attached to a page through `notebooks
 
 Notebook requirements for another site remain scoped to that site, while whole-corpus syntax checking still checks every selected input. Disabled sources are not acquired.
 
-The bounded profile includes cell attachments, retained companion assets, stored Markdown, inert HTML, JSON and validated PNG/JPEG output. Public admission, complete-output disclosure and explicit optional-degradation policy remain separate gates; a source download is emitted only when a page selects it and the scan passes. An unavailable renderer fails the selected build; Gazette does not substitute placeholder HTML or a download.
+A rendered notebook still has three separate gates ahead of it: public admission, the disclosure check on the complete output and the explicit optional-degradation policy. The notebook file is emitted as a download only when a page selects it and the scan passes. An unavailable renderer fails the selected build; Gazette does not substitute placeholder HTML or a download.
 
 ## Where the notebook schema comes from {#upstream-schema-provenance}
 

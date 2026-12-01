@@ -53,7 +53,7 @@ The CLI exits nonzero and MCP returns a tool error when any route fails to match
 
 Only HTTPS and literal numeric loopback HTTP are supported. Gazette runs the pinned curl executable without inherited credentials, curl configuration, proxies, redirects, retries or a cached fallback. The process runner limits execution and captures complete stdout. Use a trusted executable under the [shared execution model](architecture.md#trusted-code-and-saved-results). Gazette does not sandbox it or verify its libraries, certificates or the destination service.
 
-The GitHub Pages adapter shares this HTTP transport but interprets provider responses separately. Templates, rendering and compilation make no live requests. The comparison describes the routes you asked for at the time of observation. It grants no permission to publish and cannot guarantee future availability.
+The GitHub Pages adapter shares this HTTP transport but interprets provider responses separately. Templates, rendering and compilation make no live requests. The comparison grants no permission to publish and cannot guarantee future availability.
 
 ## Next
 

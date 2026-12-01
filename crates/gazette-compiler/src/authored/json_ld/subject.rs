@@ -7,6 +7,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 pub(super) struct MainEntity<'a, 'b>(
     pub(super) &'a SubjectView<'b>,
     pub(super) Option<&'a Described>,
+    pub(super) Option<&'a str>,
 );
 
 impl Serialize for MainEntity<'_, '_> {
@@ -15,6 +16,7 @@ impl Serialize for MainEntity<'_, '_> {
             SubjectView::Principal { principal, website } => {
                 PrincipalNode(principal, website.as_ref())
                     .within(self.1)
+                    .with_appointment(self.2)
                     .serialize(serializer)
             }
             SubjectView::Service {

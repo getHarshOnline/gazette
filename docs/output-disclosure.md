@@ -43,7 +43,7 @@ gazette render-site --local --site site:one \
 
 :::step "Read findings and coverage"
 
-Read the JSON result on stdout. It reports what matched and what was inspected. Zero matches can occur when a file format was not decoded. Keep the actual report before using it for another check: a handled closed output pipe can produce exit zero without delivering the report.
+Read the JSON result on stdout. It reports what matched and what was inspected. Zero matches can occur when a file format was not decoded. Save the report itself before relying on it for another check: when the output pipe closes early, the command can exit zero without delivering the report.
 
 :::
 
@@ -75,7 +75,7 @@ For an already retained output tree, use `gazette probe-output --tree PATH --tre
 {"format":"gazette-disclosure-output-input/1","rules":[{"id":"rule:private-marker","literal":"PRIVATE-CANARY"}]}
 ```
 
-This mode requires no workspace, recipe or rebuild: the existing confined reader captures and verifies the exact pin before `build::probe_disclosure` scans it. No producer media map is inferred for imported bytes; suffix selection remains explicitly weaker evidence. Rust callers use that same free operation with a captured tree and its available producer map. A declaration for a non-file is rejected, but merely supplying a map does not authenticate its source. No scan rewrites files, stages output, repairs a mismatched tree or certifies publication.
+This mode requires no workspace, recipe or rebuild: the existing confined reader captures and verifies the exact pin before `build::probe_disclosure` scans it. Gazette infers no producer media map for imported bytes, so selection by filename suffix remains explicitly weaker evidence. Rust callers use that same free operation with a captured tree and its available producer map. A declaration for a non-file is rejected, but merely supplying a map does not authenticate its source. No scan rewrites files, stages output, repairs a mismatched tree or certifies publication.
 
 ## Private output disclosure probe
 
@@ -96,13 +96,13 @@ Rules are a nonempty `BTreeMap<Key, String>` of private identifiers to nonempty,
 
 ## Probe report and comparison limits
 
-`DisclosureProbe` retains the exact output reference and serializes its tree identity, probe version (`gazette-disclosure-probe/16`), canonical/caseless filename profile, compact rule-set digest, work charge, per-file decoder coverage and deterministic findings with their digest. Diagnostic traversal has status `partial-evidence`, including when the findings list is empty. The separately owned mandatory traversal records `required-supported-profile-evidence` only after unknown classes, unsupported decoding, findings and exhausted bounds have failed closed. Findings contain path, rule ID and representation, not matching payload snippets. Paths and rule IDs may themselves be confidential: this is private operator evidence, not a public artifact.
+`DisclosureProbe` retains the exact output reference and serializes its tree identity, probe version (`gazette-disclosure-probe/16`), canonical/caseless filename profile, compact rule-set digest, work charge, per-file decoder coverage and deterministic findings with their digest. A diagnostic scan has status `partial-evidence`, even when it finds nothing. The [required supported-profile check](#required-supported-profile-check) refuses any unknown class, unsupported decoding, finding or exhausted bound, and records `required-supported-profile-evidence` only when it meets none of them. Findings contain path, rule ID and representation, not matching payload snippets. As the opening says, paths and rule IDs can themselves be confidential, so keep the report private.
 
 `DisclosureProbeLimits` bounds rule count, encoded rule bytes, output entry count, comparison work, distinct findings and complete findings-encoding bytes. Each literal comparison charges the conservative product of haystack bytes and needle bytes before searching, including decoded JSON strings, HTML, XML, CSS and JavaScript channels. Rules are encoded through the same bounded JSON writer used by the render model. The JSON parser may allocate an escaped string, bounded by the already charged raw input, before charging its decoded comparison. Any overflow or exhausted ceiling returns no report; findings are never truncated. Every selected ceiling is projected under `gazette-disclosure-resources/2` and hashed into `resource_limits_sha256`. Preparation qualification compares that digest with the independently declared resource expectation. Choose the limits before scanning and obtain their digest with `DisclosureProbeLimits::resource_limits_sha256()`; the associated `RESOURCE_PROFILE` names the projection. The local preparation and direct qualification paths compare those chosen limits before reading sources or creating effects.
 
 Preparation qualification binds the scanner, `gazette-encoded/1` decoder, rule digest and structured-decoder profiles as `gazette-immutable-output-technical/0.1`. It requires those exact versions and the declared resource-limit digest; a scan completed with different limits is not interchangeable. Authored and generated-documentation certificates bind the same exact expectation, and history is checked again against that expectation when reopened. History without a technical certificate keeps the default-limit requirement. When checking recorded raster coverage, qualification also verifies the independently selected PNG, JPEG or WebP metadata-decoder profile.
 
-The same certificate requirements bind `gazette-zero-output-exclusion/0.1` with `removed=[]`. This profile performs no file deletion and admits no nonempty, omitted, alternate or historical compatibility state. A future nonzero generated-artifact allowlist requires its own workspace-owned policy contract; the Engine does not infer one from filenames or scanner findings.
+The same certificate requirements bind `gazette-zero-output-exclusion/0.1` with `removed=[]`. This profile deletes no files and accepts only that empty list, with no omitted, alternate or historical compatibility form. A nonzero generated-artifact allowlist would need its own policy contract owned by the workspace; the Engine does not infer one from filenames or scanner findings.
 
 The resource profile binds retained bytes, entries, parser input, tokens, events, nodes, depth, decoded bytes/values, recursion and comparison work. It does not record elapsed time, so the same input is checked independently of machine load. These are logical work limits, not OS CPU or memory isolation.
 
@@ -114,7 +114,7 @@ The Rust application/SDK `check_disclosure` operation (also available on `Render
 
 It also refuses native HTML data-script and `on*` attribute contexts, nonempty external-script bodies, XML processing instructions, and namespace-resolved SVG script/style/foreignObject or XHTML elements, including empty ones. Unrelated XML namesakes do not acquire SVG semantics. Empty recognized external-script bodies have no inline payload to inspect; accepting that empty channel does not acquire or qualify the referenced resource.
 
-Success returns `required-supported-profile-evidence`, making the mandatory fail-closed traversal distinguishable from a diagnostic probe in retained evidence. That report is still not a certificate: only the separate preparation qualification step can bind it to exact preparation and policy evidence. Executable URL interpretation, evaluated JavaScript and regular expressions, source-map embedded source-language decoding, filename normalization, authenticated media declarations, nonzero generated-artifact allowlists and policy/release binding remain outside this check. Findings retain private typed coordinates; ordinary error text exposes only a category or count. This operation does not add a CLI/MCP command or grant publication permission.
+Success returns `required-supported-profile-evidence`, making the mandatory fail-closed traversal distinguishable from a diagnostic probe in retained evidence. That report is not a certificate; only the separate preparation qualification step can bind it to exact preparation and policy evidence. Executable URL interpretation, evaluated JavaScript and regular expressions, source-map embedded source-language decoding, filename normalization, authenticated media declarations, nonzero generated-artifact allowlists and policy/release binding remain outside this check. Findings retain private typed coordinates; ordinary error text exposes only a category or count. `check_disclosure` is called from Rust only; there is no CLI or MCP command for it, and it grants no publication permission.
 
 ## Typed disclosure policy
 
@@ -131,7 +131,7 @@ Patterns run across filenames, raw bytes and every supported decoded channel. Au
 
 The report binds the exact policy encoding, the versioned generic matching/decoder profiles, the output inventory and complete findings separately. These are deterministic evidence identities, not policy authentication or an Engine binary attestation. Diagnostic reports have no policy identity. The instance owner must still supply adequate prohibited values, private networks, internal identifiers and applicable generated-artifact selections. Six populated classes alone do not prove that selection complete or approved.
 
-This check provides mechanical policy coverage and durable preparation binding, not a certificate. The supported-profile limits above, unqualified binary/container formats, owner approval and complete certified input identity remain separate gates.
+This check provides mechanical policy coverage and durable preparation binding, not a certificate. The supported-profile limits above, unqualified binary/container formats, owner approval and complete certified input identity each have their own gate.
 
 ## Markdown channels
 
@@ -163,7 +163,7 @@ The `html` limits independently bound each HTML input (default 1 MiB), bytes fed
 
 JS/MJS/CJS suffixes are case-insensitive. The `oxc@0.95.0/gazette-syntax-text-v1` profile reuses OXC parsing and semantic early-error checks to inspect decoded identifiers, string literals and individual cooked template chunks. `.mjs` selects module, `.cjs` selects script and `.js` selects the native unambiguous goal. The latter recognizes explicit module syntax; a filename alone does not prove a browser's loading mode. Each file's coverage records this goal. Raw comments and syntax still receive the original byte scan. Native syntax/early errors, invalid UTF-8, lone surrogate values and tagged template chunks without a cooked value reject the complete report.
 
-This does not execute scripts, evaluate or join expressions, resolve imports, decode regex content, type-check TypeScript, accept JSX, or inspect event-handler attribute languages. The parser AST is discarded; it is neither a second publication model nor another bundler. Both external and selected inline scripts use one compiler inspection operation and one application comparison path.
+This does not execute scripts, evaluate or join expressions, resolve imports, decode regex content, type-check TypeScript, accept JSX, or inspect event-handler attribute languages. The parser AST is discarded after the scan; it serves only this inspection. Both external and selected inline scripts use one compiler inspection operation and one application comparison path.
 
 The `javascript` limits apply per file or inline body: 1 MiB original UTF-8 input, 100,000 native AST nodes, depth 128 (Program root counts as one), and 2 MiB delivered decoded text, including repeated values. Input size is checked before native allocation. Node/depth checks follow native parsing and semantic construction, so they do not bound that preceding allocation or recursion and are not a parser-stack, CPU or process sandbox. Later unsupported values or exhausted bounds discard earlier observations; aggregate comparison limits also apply. Coverage remains diagnostic, not qualification for hostile programs.
 
@@ -215,4 +215,4 @@ Producer-declared WOFF2 resources use the selected font inspector to decompress 
 
 The current dispatcher selects this profile from the producer's WOFF2 media record. An imported `.woff2` filename or font data URL alone does not select it; inspect the report's actual coverage. Missing inspectors, malformed fonts and exhausted limits cannot become required-check success. Font limits independently bound encoded bytes, reconstructed bytes, table count and glyph count; reconstructed bytes also consume the whole scan's decoded-byte allowance. See [WOFF2 resources](page-resources.md#woff2-fonts) for resource selection.
 
-Coverage remains private mechanical evidence, not owner approval, a certificate or permission to publish.
+As above, keep coverage reports private. None of them is owner approval, a certificate or permission to publish.

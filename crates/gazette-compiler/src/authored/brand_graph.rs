@@ -1,6 +1,6 @@
 //! Project brand ownership and portfolio relationships from the resolved publication.
 
-use crate::workspace::{Brand, ResolvedContent};
+use crate::workspace::{Brand, HttpsAddress, ResolvedContent};
 use gazette_core::publication::{Key, Principal, Project, ProjectKind, Visibility};
 
 use super::{PrincipalWebsiteView, public_identity};
@@ -10,6 +10,7 @@ pub(super) struct BrandGraph<'a> {
     pub current: BrandNode<'a>,
     pub owner: Option<(&'a Principal, Option<PrincipalWebsiteView>)>,
     pub siblings: Vec<BrandNode<'a>>,
+    pub appointment: Option<&'a HttpsAddress>,
 }
 
 #[derive(Debug)]
@@ -133,6 +134,7 @@ pub(super) fn graph<'a>(
         current: node(selected)?,
         siblings,
         owner,
+        appointment: publication.contacts.appointment.as_ref(),
     })
 }
 

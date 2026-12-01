@@ -1116,11 +1116,30 @@ Use [the guide](checklist.md) with `library.open()` and "verify" the result. Thi
                         url: "https://example.test/",
                         same_as: &profiles,
                     }),
+                    analytics: Some(gazette_core::documentation::Analytics {
+                        privacy_notice: "https://example.test/privacy/#measurement",
+                        measurement_id: None,
+                    }),
                 },
             },
             Limits::default(),
         )
         .unwrap();
+    let script = output.file(&"docs-analytics.js".parse().unwrap()).unwrap();
+    let script = std::str::from_utf8(script).unwrap();
+    assert!(script.contains(r#""measurement":null"#));
+    assert!(script.contains(r#""publicBase":"https://docs.example.test/""#));
+    let config: serde_json::Value =
+        serde_json::from_slice(output.file(&"docs.json".parse().unwrap()).unwrap()).unwrap();
+    assert_eq!(
+        config["footer"]["links"][0]["items"][0]["href"],
+        "https://example.test/privacy/#measurement"
+    );
+    assert_eq!(
+        config["footer"]["links"][0]["items"][0]["label"],
+        "Analytics settings"
+    );
+    assert!(config["integrations"]["ga4"].is_null());
     let start = output.file(&"library/start.md".parse().unwrap()).unwrap();
     let start = std::str::from_utf8(start).unwrap();
     let mut frontmatter = start.lines();

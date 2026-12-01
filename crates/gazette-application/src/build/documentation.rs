@@ -660,6 +660,12 @@ impl AcquiredInputs {
                     metadata: documentation::SiteMetadata {
                         description: build.description.as_deref(),
                         publisher: publisher_metadata(&self.compilation().workspace, self.site()),
+                        analytics: build.analytics.as_ref().map(|config| {
+                            documentation::Analytics {
+                                privacy_notice: config.privacy_notice.as_str(),
+                                measurement_id: config.measurement_id.as_deref(),
+                            }
+                        }),
                     },
                 },
                 limits,

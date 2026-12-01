@@ -147,9 +147,27 @@ impl Serialize for PublicPage<'_, '_, '_> {
         if let Some(listing) = &page.listing {
             map.serialize_entry("mainEntity", &listing.public_item_list())?;
         } else if let Some(subject) = &page.subject {
+            let appointment = match subject {
+                crate::authored::SubjectView::Principal { principal, website }
+                    if page.content.node.schema_type
+                        == Some(gazette_core::publication::content::SchemaType::ProfilePage)
+                        && &principal.id == page.site.publisher
+                        && website.as_ref().is_some_and(|site| {
+                            site.destination.content.as_ref() == Some(&page.content.node.id)
+                                && site.destination.site.as_ref() == Some(page.site.id)
+                        }) =>
+                {
+                    page.site
+                        .metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.contacts.appointment.as_ref())
+                        .map(|url| url.as_str())
+                }
+                _ => None,
+            };
             map.serialize_entry(
                 "mainEntity",
-                &subject::MainEntity(subject, Some(&described)),
+                &subject::MainEntity(subject, Some(&described), appointment),
             )?;
         } else if page
             .site

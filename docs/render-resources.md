@@ -56,7 +56,13 @@ An importing site or page resource names only the logical dependency:
 build = { kind = "browser-module", entry = "main.ts", imports = { "@shared" = "module:shared" } }
 ```
 
-Source `import { value } from '@shared'` is linked through the native JavaScript AST to the selected canonical URL. Each reachable shared module is emitted once; local relative dependencies remain bundled, while cross-source ESM identity is preserved instead of inlining a separate stateful copy into every consumer. Unreachable dependency resources are not emitted or given script tags. A literal `import('@shared')` may use the same declared alias to load a shared module on demand. Computed specifiers, relative or absolute dynamic imports, and import options are rejected. Deferred edges remain in the complete output and verification graph but are excluded from the initial preload closure; a module also reached by a static import remains eager. Missing/disabled bindings, unselected package resources and output collisions fail explicitly. The private render evidence binds module sources, manifests, recipes, dependencies and output bytes. The application also derives one sorted browser-module graph from those exact emitted references. Site JSON receives the complete graph; each page's Theme context receives the standard import map and only that page's eagerly reachable `modulepreload` closure. Literal aliases appear only when they survived compilation, and one site cannot bind the same alias to two module identities. Theme may inline the map and render preload links, but Gazette never turns either into a module execution script, and emits no standalone preload manifest, guessed priorities or wall-clock timestamps. This is not browser or deployment approval.
+Source `import { value } from '@shared'` is linked through the native JavaScript AST to the selected canonical URL. Each reachable shared module is emitted once; local relative dependencies remain bundled, while cross-source ESM identity is preserved instead of inlining a separate stateful copy into every consumer. Unreachable dependency resources are not emitted or given script tags.
+
+A literal `import('@shared')` may use the same declared alias to load a shared module on demand. Computed specifiers, relative or absolute dynamic imports, and import options are rejected. Deferred edges remain in the complete output and verification graph but are excluded from the initial preload closure; a module also reached by a static import remains eager.
+
+Missing/disabled bindings, unselected package resources and output collisions fail explicitly. The private render evidence binds module sources, manifests, recipes, dependencies and output bytes.
+
+The application also derives one sorted browser-module graph from those exact emitted references. Site JSON receives the complete graph; each page's Theme context receives the standard import map and only that page's eagerly reachable `modulepreload` closure. Literal aliases appear only when they survived compilation, and one site cannot bind the same alias to two module identities. Theme may inline the map and render preload links, but Gazette never turns either into a module execution script, and emits no standalone preload manifest, guessed priorities or wall-clock timestamps. This is not browser or deployment approval.
 
 #### Compile stylesheets from declared files {#captured-stylesheet-compilation}
 
@@ -90,9 +96,11 @@ Private capability evidence retains the owner-qualified provider, selection orig
 
 Resource compilation has independent retained-input and emitted-program ceilings. `PublicationOutputLimits.resource_metadata_bytes` defaults to 4 MiB and charges capability evidence, site resources and page-local resources together, before per-selection receipt/model fanout. The convenience render operation receives it through `PublicationRenderLimits.output`. Complete-site output limits and template-context limits still apply separately. These are logical budgets, not a bound on SWC's internal AST allocation or CPU time. For styles, Grass returns a complete CSS string before the emitted-byte limit can be checked. Grass's admission/compiler parses and Lightning CSS's validation also allocate intermediate state. Neither that limit nor the captured-source boundary promises bounded intermediate memory, execution time or complete hostile-input panic isolation.
 
+The native CLI exposes the per-file resource input ceiling as `--max-resource-file-bytes` on `render-sites`, its preview commands and `materialize-sites`. The equivalent MCP publication input is `max_resource_file_bytes`, including operations that embed that input. Both default to 256 KiB. Increasing this field leaves the resource aggregate input ceiling, decoder pixel and encoded-byte limits, and emitted-output ceilings unchanged. Set it to the largest input the selected publication needs; an explicit 4 MiB ceiling admits images within the default raster encoded-byte profile.
+
 #### Optional capability absence
 
-An optional capability may permit exactly the observed `allow_absence = "no-native-acquisition"` outcome when no admitted provider runtime produced a value. A required capability cannot carry that permission. The shared public outcome is typed `unavailable` and contains no resource URL. Resource selection and compilation remain independent: missing recipes, inputs, outputs, compiler tools, invalid bytes, compiler failures and exceeded budgets fail the resource path and are never relabeled as capability absence. Page-local script/style selection follows the bounded [page-package profile](page-resources.md), including its unambiguous top-level entry selection or explicit resource declarations. Arbitrary discovery outside an owned package, richer notebook capabilities and platform-specific browser scheduling remain unsupported. The separate [static notebook profile](notebooks.md) consumes configured attachments.
+An optional capability can declare `allow_absence = "no-native-acquisition"`, which accepts exactly that outcome when no admitted provider runtime produced a value. A required capability cannot carry that permission. The shared public outcome is typed `unavailable` and contains no resource URL. Resource selection and compilation remain independent: missing recipes, inputs, outputs, compiler tools, invalid bytes, compiler failures and exceeded budgets fail the resource path and are never relabeled as capability absence. Page-local script/style selection follows the bounded [page-package profile](page-resources.md), including its unambiguous top-level entry selection or explicit resource declarations. Arbitrary discovery outside an owned package, richer notebook capabilities and platform-specific browser scheduling remain unsupported. The separate [static notebook profile](notebooks.md) consumes configured attachments.
 
 ### Shared heading model
 
@@ -112,6 +120,8 @@ Duplicate parser-recognized explicit IDs, whitespace/control-bearing IDs and uns
 
 These IDs are unique within one Markdown body, not across arbitrary Theme markup. Explicit embedded namespaces are checked against the final emitted IDs before reference callbacks; callers still own distinct namespaces across bodies. This is local structural navigation, not certified public navigation or publication permission. Anchor allocation is lazy, cached and bounded independently from HTML and inspection output; a failure returns no partial heading index or page.
 
+### A minimal page entry
+
 The retained presentation manifest names a template directory and package namespace. For example, a root package with namespace `root` can expose `page.html` as the qualified virtual entry `root/page.html`:
 
 ```html
@@ -122,6 +132,10 @@ The retained presentation manifest names a template directory and package namesp
 ```
 
 `body_html` already includes the authored heading. See the [page-template example](theme-reference.md#build-a-page-template) for that layout.
+
+Here `body_html` comes from Gazette's bounded Markdown renderer, not arbitrary raw input. Theme remains responsible for context-appropriate presentation. The Theme-owned alias entry receives the same model, including the canonical target. Alias and mirror contexts expose the existing target as `presentation.redirect_destination`, with native identity, site, destination presentation and link kind relative to the actual serving site. The existing `route.canonical_url` remains the URL; themes need no URL parsing to classify the ordinary anchor. Gazette does not invent redirect markup or claim a template implements an HTTP redirect. Alias-output validity beyond structural/UTF-8 checks still needs Theme and certification evidence.
+
+### Browser chrome colours
 
 A root Theme resolves browser chrome colors either directly for its unpaletted selection or on each named palette. Both values are parsed as complete CSS color values during manifest admission; template literals, site/world names, `currentcolor` and unresolved custom properties are not substitutes:
 
@@ -159,8 +173,4 @@ Configured entries are checked against the retained namespace before template co
 
 The compiler retains the selector and its source coordinates; private render evidence records the actual entry. It is presentation selection, not another content identity or JSON-LD fact. Candidate exclusion removes its selector along with the excluded page. This selection grants no Theme or publication approval.
 
-Here `body_html` comes from Gazette's bounded Markdown renderer, not arbitrary raw input. Theme remains responsible for context-appropriate presentation. The Theme-owned alias entry receives the same model, including the canonical target. Alias and mirror contexts expose the existing target as `presentation.redirect_destination`, with native identity, site, destination presentation and link kind relative to the actual serving site. The existing `route.canonical_url` remains the URL; themes need no URL parsing to classify the ordinary anchor. Gazette does not invent redirect markup or claim a template implements an HTTP redirect. Alias-output validity beyond structural/UTF-8 checks still needs Theme and certification evidence.
-
 [Back to local rendering](local-rendering.md).
-
-The native CLI exposes the per-file resource input ceiling as `--max-resource-file-bytes` on `render-sites`, its preview commands and `materialize-sites`. The equivalent MCP publication input is `max_resource_file_bytes`, including operations that embed that input. Both default to 256 KiB. Increasing this field leaves the resource aggregate input ceiling, decoder pixel and encoded-byte limits, and emitted-output ceilings unchanged. Set it to the largest input the selected publication needs; an explicit 4 MiB ceiling admits images within the default raster encoded-byte profile.

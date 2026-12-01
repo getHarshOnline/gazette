@@ -46,7 +46,7 @@ For a stateless client, include the same protocol metadata as in the stateless e
 :::
 ::::
 
-## Make a complete supplied-input call
+## Run your first workspace check {#make-a-complete-supplied-input-call}
 
 Call `check_workspace` with the configuration inline. Use the tab for your client’s connection. This example works without a workspace directory or a publishing account.
 
@@ -71,7 +71,7 @@ When the example works, call `check_workspace` again without `source`. Pass `wor
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"check_workspace","arguments":{"workspace":"/absolute/path/to/publication"}}}
 ```
 
-Unlike the supplied-input call, this reads the workspace's declared sources and checks every page. The result reports `workspace_location`, `checked_sites` and `diagnostics`; each diagnostic names its file and line, so fix that source and call again. Nothing is rendered or published. [Choose what the check reads](workspace.md#configuration-inputs-and-boundaries) explains how Gazette finds a folder.
+Unlike the first call, this reads the workspace's declared sources and checks every page. The result reports `workspace_location`, `checked_sites` and `diagnostics`; each diagnostic names its file and line, so fix that source and call again. Nothing is rendered or published. [Choose what the check reads](workspace.md#configuration-inputs-and-boundaries) explains how Gazette finds a folder.
 
 When you finish, close the server’s standard input.
 

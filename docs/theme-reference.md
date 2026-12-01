@@ -64,8 +64,6 @@ Choose the Theme through [workspace composition](workspace-presentation.md#theme
 
 [Your first publication](https://rawthoughts.in/gazette/first-publication/) includes a fuller Theme with collection and journey navigation. Look at `theme/theme.toml`, `theme/templates/page.html` and the workspace that chooses them.
 
-When a filesystem source is used only by Themes and its root is a Git working repository, Gazette leaves out Git-ignored tooling such as an ignored `node_modules` directory before opening its contents. Git supplies the ignore rules, including nested rules and exceptions; tracked inputs remain included. A configured `subdirectory` uses that repository root's rules. Literal exclusions still apply, and an `included-filesystem` selection reads exactly the files or trees you named, even when Git ignores them. Sources shared with content, manuals, generated reference, plugins or policy inputs keep their ordinary selection, as do pinned repository sources and directories without a Git repository. A nonignored link or special file still fails capture.
-
 ## Virtual Tera namespace
 
 Give every Theme package one stable lowercase namespace. Gazette mounts its template directory under that namespace and compiles the dependency graph together. A package named `theme:root` with namespace `root` and `render.page = "page.html"` has entry `root/page.html`. A dependency with namespace `foundation` can supply `foundation/layout.html`.
@@ -73,6 +71,10 @@ Give every Theme package one stable lowercase namespace. Gazette mounts its temp
 The root package supplies the page, alias and graph entries. An omitted `render.llms`, `render.not_found` or `render.social_card` can come from an explicit dependency. A local declaration overrides it. Two independent providers fail instead of using whichever package comes first. The namespace of the defining package makes it possible for several roots to use one Base template.
 
 Dependencies, includes, imports and inheritance resolve only in this virtual namespace. Gazette rejects cycles, undeclared packages, namespace collisions, missing entries and duplicate identities. It does not search other directories or derive a fallback from the site name.
+
+## Which Theme source files Gazette reads
+
+When a filesystem source is used only by Themes and its root is a Git working repository, Gazette leaves out Git-ignored tooling such as an ignored `node_modules` directory before opening its contents. Git supplies the ignore rules, including nested rules and exceptions; tracked inputs remain included. A configured `subdirectory` uses that repository root's rules. Literal exclusions still apply, and an `included-filesystem` selection reads exactly the files or trees you named, even when Git ignores them. Sources shared with content, manuals, generated reference, plugins or policy inputs keep their ordinary selection, as do pinned repository sources and directories without a Git repository. A nonignored link or special file still fails capture.
 
 ## Supply interface copy
 
@@ -98,7 +100,7 @@ Use the composition origin API to see which setting won. The source declaration 
 
 ### Body and opening heading
 
-An ordinary page may carry `opening = {heading_html, remainder_html}` when its Markdown starts with a top-level H1. These are exact formatter-produced slices; `body_html` remains the complete body for existing consumers. Declared notebooks are not part of the body: they arrive in `notes.notebooks` as structured cells, described in [notebooks in Notes](notebooks.md#notebooks-in-notes). To compose a reading header, render `opening.heading_html` once with the native metadata and render `opening.remainder_html` once as the body. Never also render the full body in that composition. When `opening` is absent, preserve the complete `body_html`; do not promote a later heading or invent one from the document title. Heading IDs, inline links, Notes, search text and JSON-LD meaning remain independently unchanged.
+An ordinary page may carry `opening = {heading_html, remainder_html}` when its Markdown starts with a top-level H1. These are exact formatter-produced slices; `body_html` remains the complete body for existing consumers. Declared notebooks are not part of the body: they arrive in `notes.notebooks` as structured cells, described in [notebooks in Notes](notebooks.md#notebooks-in-notes). To compose a reading header, render `opening.heading_html` once with the native metadata and render `opening.remainder_html` once as the body. Never also render the full body in that composition. When `opening` is absent, preserve the complete `body_html`; do not promote a later heading or invent one from the document title. Splitting the opening this way leaves heading IDs, inline links, Notes, search text and JSON-LD meaning as they are.
 
 ### Publication metadata and navigation
 
@@ -236,11 +238,19 @@ Hosted components also receive copy at `presentation.chrome.regions`: Theme defa
 
 ## Authored citation tools
 
-When supplied, top-level `citation` contains optional plain `text`, ordered `formats` (`label`, plain `text`), and optional resolved `bibtex` / `pdf` URLs. Use these URLs rather than the authored source references in `content.citation`. Each present URL has corresponding optional `bibtex_destination` / `pdf_destination` facts in the native `LinkDestination` shape, so shared link markup can classify it without parsing an href. Render text with normal escaping, never `safe`; omit unavailable tools. Presence is independent of headings, Notes, Markdown alternates and article subtype. No citation formatting algorithm or download generation is implied. See the content-model contract.
+When supplied, top-level `citation` contains optional plain `text`, ordered `formats` (`label`, plain `text`), and optional resolved `bibtex` / `pdf` URLs. Use these URLs rather than the authored source references in `content.citation`. Each present URL has corresponding optional `bibtex_destination` / `pdf_destination` facts in the native `LinkDestination` shape, so shared link markup can classify it without parsing an href. Render text with normal escaping, never `safe`; omit unavailable tools. Presence is independent of headings, Notes, Markdown alternates and article subtype. No citation formatting algorithm or download generation is implied. See [Authored citation and downloads](content-model.md#authored-citation-and-downloads).
 
 ## Emitted reading images
 
-`images[]` describes actual body image occurrences; `notes.images[]` describes the separately rendered Notes occurrences, including file-referenced notebook Markdown images. Each entry has one-based `occurrence`, exact resolved `destination`, native plain-text `alt` and optional `title`. Hosted entries have `address`, also emitted on the matching `img` as `data-gazette-image`. Addresses are page/namespace occurrence identities, not source paths. Empty alt stays empty. Optional `caption` is the admitted reading text from an explicitly declared [figure caption](#bind-an-image-to-its-authored-caption); no caption or visual claim is inferred. An image may also carry `variants.light` and/or `variants.dark`, resolved through the same source and public/preview addressing as `destination`; `destination` remains the default fallback. Optional positive integer `width` is the authored display width in CSS pixels. Optional `intrinsic` carries independently verified raster display width/height. Optional `svg` carries separate verified viewport geometry. Native HTML reserves width and proportional height before enhancement when that evidence permits it; authored width is marked with `data-gazette-image-sized`. Optional `loading` and `fetch_priority` preserve explicit authored browser delivery hints. A compiled page resource’s `rendition_of` maps the original serving URL to its derived `url`, without private input coordinates. A viewer matches the occurrence address and one of those declared URLs, and enlarges the rendition currently displayed. An opted-in inline SVG has a separate `span[data-gazette-image-ref]` with that same address beside its hidden source `img`; move and restore the complete wrapper to preserve its scoped IDs and live presentation. Do not infer a relationship from sibling position. Notebook cell addresses remain distinct from the primary body and Notes. See [image renditions](markdown.md#declare-image-renditions) for declarations and Theme responsibilities. This projection includes compiled SVG image uses while leaving those resources out of `assets`; static asset inventory is not an image-use or MIME registry.
+`images[]` describes actual body image occurrences; `notes.images[]` describes the separately rendered Notes occurrences, including file-referenced notebook Markdown images. Each entry has one-based `occurrence`, exact resolved `destination`, native plain-text `alt` and optional `title`. Hosted entries have `address`, also emitted on the matching `img` as `data-gazette-image`. Addresses are page/namespace occurrence identities, not source paths. Empty alt stays empty. Optional `caption` is the admitted reading text from an explicitly declared [figure caption](#bind-an-image-to-its-authored-caption); no caption or visual claim is inferred.
+
+An image may also carry `variants.light` and/or `variants.dark`, resolved through the same source and public/preview addressing as `destination`; `destination` remains the default fallback. Optional positive integer `width` is the authored display width in CSS pixels. Optional `intrinsic` carries the raster's independently verified display width and height, and optional `svg` carries the SVG's verified viewport geometry. When those values allow it, native HTML reserves width and proportional height before enhancement; authored width is marked with `data-gazette-image-sized`. Optional `loading` and `fetch_priority` preserve explicit authored browser delivery hints.
+
+A compiled page resource’s `rendition_of` maps the original serving URL to its derived `url`, without private input coordinates. A viewer matches the occurrence address and one of those declared URLs, and enlarges the rendition currently displayed.
+
+An opted-in inline SVG has a separate `span[data-gazette-image-ref]` with that same address beside its hidden source `img`; move and restore the complete wrapper to preserve its scoped IDs and live presentation. Do not infer a relationship from sibling position. Notebook cell addresses remain distinct from the primary body and Notes.
+
+See [image renditions](markdown.md#declare-image-renditions) for declarations and Theme responsibilities. This projection includes compiled SVG image uses while leaving those resources out of `assets`; static asset inventory is not an image-use or MIME registry.
 
 ### Dark image sources and the starting colour mode {#initial-color-mode}
 
@@ -282,7 +292,7 @@ Alias and mirror contexts add optional `presentation.redirect_destination` in th
 
 `presentation.chrome.reading_assistance`, when selected by the composing workspace, contains `label`, `prompt_template`, `selection_limit`, `context_limit` and ordered `providers: [{id, label, endpoint, query_parameter}]`. It is the same validated native chrome object for page and graph rendering; absent configuration supplies no actions. The compiler contains no provider names, activation behavior or prompt execution. See [the workspace contract](workspace-presentation.md#site-chrome-and-control-copy) for exact slot syntax, endpoint validation and Unicode character bounds.
 
-A Theme owns the selection controls and opens an external handoff only after a reader chooses it. It uses the native page title/route and publication name/home coordinates, bounds selected text and nearby context by the configured character limits, substitutes only documented slots, and sets the configured prompt query parameter through a URL encoder. Provider identities, destinations and visible copy come from the selected chrome object. They are not authored components, region-map JSON, schema.org claims, or inferred relationships. The contract neither promises remote prompt-prefill support nor authorizes automatic transmission.
+A Theme owns the selection controls and opens an external handoff only after a reader chooses it. It uses the native page title/route and publication name/home coordinates, bounds selected text and nearby context by the configured character limits, substitutes only documented slots, and sets the configured prompt query parameter through a URL encoder. Provider identities, destinations and visible copy come from the selected chrome object. Gazette keeps them out of authored components, region-map JSON, schema.org claims and inferred relationships. The contract neither promises remote prompt-prefill support nor authorizes automatic transmission.
 
 ## Emitted discovery destinations
 
@@ -332,11 +342,9 @@ Topical metadata uses Unicode NFKC normalization and lowercase, splitting at non
 
 ### Order and limit recommendations {#result-order-and-projection-limits}
 
-Results with positive evidence sort by descending total score, then exact content ID. No irrelevant item is added to reach five. Reasons follow the table order and express ranking evidence, not confidence, truth, an additional editorial edge or a reading sequence. Metadata features are cached once per resolved corpus; route values remain borrowed from its current native route table. Retained endpoints and encoded destination bytes share the existing complete navigation projection ceilings; exhaustion fails the projection rather than silently truncating a resource failure into a successful list.
+Results with positive evidence sort by descending total score, then exact content ID. No irrelevant item is added to reach five. Reasons follow the table order and express ranking evidence, not confidence, truth, an additional editorial edge or a reading sequence. Metadata features are cached once per resolved corpus; route values remain borrowed from its current native route table. Retained endpoints and encoded destination bytes share the existing complete navigation projection ceilings. When they run out, the projection fails, and Gazette never returns a shortened list as if it had succeeded.
 
 ## Publication-home social card recipe
-
-The optional `resource_requirements` list preserves declared order and rejects duplicate logical resources. Every requirement must resolve to an independently enabled selection; `use = "dependency"` keeps these resources out of ordinary page roots. Only the card context adds these resource projections and their compiled module closure to its existing presentation. No resource identity is inferred from a filename.
 
 A Theme may declare one `render.social_card` recipe for the publication's configured home. An explicit `identity_assets.link_preview` takes precedence and skips generation; it does not exempt an invalid recipe or missing template from package validation. Other pages do not acquire generated cards from this recipe.
 
@@ -349,6 +357,8 @@ height = 630
 media_selector = "[data-social-media]"
 media_kind = "image"
 ```
+
+The optional `resource_requirements` list preserves declared order and rejects duplicate logical resources. Every requirement must resolve to an independently enabled selection; `use = "dependency"` keeps these resources out of ordinary page roots. Only the card context adds these resource projections and their compiled module closure to its existing presentation. No resource identity is inferred from a filename.
 
 `template` is package-local and enters the retained template closure. The recipe inherits as a whole from the nearest declaring dependency, with its template qualified in that package's namespace. A dependent declaration replaces all capture settings. Independent providers conflict until a dependent package chooses a recipe; matching filenames do not settle the conflict.
 
@@ -377,7 +387,7 @@ Declare a component with `semantic = { kind = "container-contents" }` and a pack
 
 An outline preserves authored documentation groups over the direct entries. Its events are `{kind: "group-open", title}`, `{kind: "entry", content}` and `{kind: "group-close"}`; an entry refers to the matching identity in `entries`. The payload contains no recursively copied content. Use `component.context.host.site` as the serving site when passing entries to the Theme's existing link or card renderer.
 
-When the slot is present, the direct page model sets `container_contents_placed = true`. Guard the Theme's existing appended container deck with this flag so the deck appears once. The field is absent otherwise, preserving the existing default. Generated navigation is omitted from excerpts, public component-use metadata and search text. Native Markdown places the compiler's existing discovery-filtered reading list at the slot and suppresses its old append; that reading fragment is private and never exposed to the template. HTML keeps direct journey membership, so it can legitimately show explicit steps that the discovery reading list omits.
+When the slot is present, the direct page model sets `container_contents_placed = true`. Guard the Theme's existing appended container deck with this flag so the deck appears once. The field is absent otherwise, preserving the existing default. Generated navigation is omitted from excerpts, public component-use metadata and search text. Native Markdown places the compiler's discovery-filtered reading list at the slot instead of appending it after the body; that reading fragment is private and never exposed to the template. HTML keeps direct journey membership, so it can legitimately show explicit steps that the discovery reading list omits.
 
 ### Render FAQ text and structured data from one list
 
@@ -503,6 +513,6 @@ When a Theme development tool invokes Gazette's CLI for schema inspection or loc
 - `1`: application, encoding or I/O failure. For effectful work, retained evidence may say that an external outcome is unknown; this status never implies safe retry.
 - `2`: invocation or argument error reported by the command parser, including an explicitly invalid operation relationship.
 
-Exact effect state and recovery guidance belong to the operation result and retained evidence, not to exit-code guesswork. MCP and VS Code project the same canonical operation metadata rather than maintaining a second lifecycle model.
+Read the exact effect state and recovery guidance from the operation result and its retained evidence, not from the exit code. MCP and VS Code project the same canonical operation metadata rather than maintaining a second lifecycle model.
 
 See [local rendering](local-rendering.md), [page resources](page-resources.md), [Markdown](markdown.md), [browser capabilities](browser-capabilities.md) and [MCP](mcp.md) for the behavior behind each contract.

@@ -88,7 +88,7 @@ impl Serialize for JsonLd<'_, '_> {
         if let Some(listing) = &page.listing {
             map.serialize_entry("mainEntity", &listing.item_list())?;
         } else if let Some(subject) = &page.subject {
-            map.serialize_entry("mainEntity", &subject::MainEntity(subject, None))?;
+            map.serialize_entry("mainEntity", &subject::MainEntity(subject, None, None))?;
         }
         navigation::breadcrumbs(&mut map, page, self.discovery)?;
         if let Some(description) = &page.content.description {
@@ -477,7 +477,7 @@ struct PrincipalNode<'a>(&'a Principal, Option<&'a super::PrincipalWebsiteView>)
 struct Described(std::cell::RefCell<Vec<String>>);
 
 /// A principal mentioned within one document, described in full only the first time.
-struct PrincipalMention<'a>(PrincipalNode<'a>, Option<&'a Described>);
+struct PrincipalMention<'a>(PrincipalNode<'a>, Option<&'a Described>, Option<&'a str>);
 
 impl<'a> PrincipalNode<'a> {
     /// A principal with a configured website is one public entity across every page and
@@ -494,23 +494,49 @@ impl<'a> PrincipalNode<'a> {
     }
 
     fn within(self, described: Option<&'a Described>) -> PrincipalMention<'a> {
-        PrincipalMention(self, described)
+        PrincipalMention(self, described, None)
     }
+}
+
+impl<'a> PrincipalMention<'a> {
+    fn with_appointment(mut self, appointment: Option<&'a str>) -> Self {
+        self.2 = appointment;
+        self
+    }
+}
+
+fn write_appointment<M: SerializeMap>(
+    map: &mut M,
+    appointment: Option<&str>,
+) -> Result<(), M::Error> {
+    if let Some(url) = appointment {
+        map.serialize_entry(
+            "contactPoint",
+            &serde_json::json!({
+                "@type": "ContactPoint",
+                "contactType": "appointments",
+                "url": url,
+            }),
+        )?;
+    }
+    Ok(())
 }
 
 impl Serialize for PrincipalMention<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let Some(described) = self.1 else {
-            return self.0.serialize(serializer);
-        };
-        let identity = self.0.identity();
-        if described.0.borrow().contains(&identity) {
-            let mut map = serializer.serialize_map(Some(1))?;
-            map.serialize_entry("@id", &identity)?;
-            return map.end();
+        if let Some(described) = self.1 {
+            let identity = self.0.identity();
+            if described.0.borrow().contains(&identity) {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("@id", &identity)?;
+                return map.end();
+            }
+            described.0.borrow_mut().push(identity);
         }
-        described.0.borrow_mut().push(identity);
-        self.0.serialize(serializer)
+        let mut map = serializer.serialize_map(None)?;
+        self.0.write_fields(&mut map)?;
+        write_appointment(&mut map, self.2)?;
+        map.end()
     }
 }
 

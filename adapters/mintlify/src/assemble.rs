@@ -329,6 +329,48 @@ pub(crate) fn assemble(
         let index = preview_index(config.name, &groups, projects, &output, markdown)?;
         output.add_owned("llms.txt", index)?;
     }
+    if let Some(analytics) = &config.metadata.analytics {
+        let notice = url::Url::parse(analytics.privacy_notice)
+            .map_err(|_| invalid("analytics.privacy_notice", "expected a public HTTPS notice"))?;
+        if notice.scheme() != "https"
+            || !notice.username().is_empty()
+            || notice.password().is_some()
+        {
+            return Err(invalid(
+                "analytics.privacy_notice",
+                "expected a public HTTPS notice",
+            ));
+        }
+        if analytics
+            .measurement_id
+            .is_some_and(|id| !gazette_core::documentation::Analytics::valid_measurement_id(id))
+        {
+            return Err(invalid(
+                "analytics.measurement_id",
+                "expected a GA4 measurement ID",
+            ));
+        }
+        let base = config.public_base_url.ok_or_else(|| {
+            invalid(
+                "analytics",
+                "publishing analytics controls requires the site's public base",
+            )
+        })?;
+        let settings = serde_json::json!({
+            "publicBase": base.as_str(),
+            "noticeUrl": analytics.privacy_notice,
+            "measurement": analytics.measurement_id,
+        });
+        let script = format!(
+            "({})({settings});\n",
+            include_str!("analytics/settings.js").trim()
+        );
+        output.add_owned("docs-analytics.js", script.into_bytes())?;
+        output.add_owned(
+            "docs-analytics.css",
+            include_bytes!("analytics/settings.css").to_vec(),
+        )?;
+    }
     let configuration = configuration::encode(&config, groups, output.file_ceiling())?;
     output.add_owned("docs.json", configuration)?;
     let output = output.finish(config.public_base_url)?;

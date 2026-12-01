@@ -223,6 +223,27 @@ pub struct Publisher<'a> {
     pub same_as: &'a [String],
 }
 
+/// A privacy link and an optional GA4 stream for a documentation site's visitor controls.
+pub struct Analytics<'a> {
+    /// Public HTTPS privacy notice.
+    pub privacy_notice: &'a str,
+    /// Public GA4 measurement ID. Absence keeps measurement off.
+    pub measurement_id: Option<&'a str>,
+}
+
+impl Analytics<'_> {
+    /// Check the syntax of a GA4 measurement ID without contacting Google.
+    pub fn valid_measurement_id(id: &str) -> bool {
+        id.strip_prefix("G-").is_some_and(|suffix| {
+            !suffix.is_empty()
+                && suffix.len() <= 32
+                && suffix
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+        })
+    }
+}
+
 /// Site-wide reading and identity metadata, resolved without a provider account.
 #[derive(Default)]
 pub struct SiteMetadata<'a> {
@@ -230,6 +251,8 @@ pub struct SiteMetadata<'a> {
     pub description: Option<&'a str>,
     /// Declared publisher with an organisation identity and a public website.
     pub publisher: Option<Publisher<'a>>,
+    /// Site-wide analytics preferences and the notice they refer to.
+    pub analytics: Option<Analytics<'a>>,
 }
 
 /// One resolved documentation publication; excludes native destinations and owner authority.

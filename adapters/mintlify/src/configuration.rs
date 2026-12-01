@@ -61,7 +61,26 @@ struct Document<'a> {
     navigation: Navigation<'a>,
     theme: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    footer: Option<Footer<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     integrations: Option<Integrations>,
+}
+
+#[derive(Serialize)]
+struct Footer<'a> {
+    links: [FooterColumn<'a>; 1],
+}
+
+#[derive(Serialize)]
+struct FooterColumn<'a> {
+    header: &'static str,
+    items: [FooterLink<'a>; 1],
+}
+
+#[derive(Serialize)]
+struct FooterLink<'a> {
+    label: &'static str,
+    href: &'a str,
 }
 
 #[derive(Serialize)]
@@ -155,6 +174,15 @@ pub(crate) fn encode<'a>(
             Navigation::Groups { groups }
         },
         theme: config.theme,
+        footer: config.metadata.analytics.as_ref().map(|analytics| Footer {
+            links: [FooterColumn {
+                header: "Privacy",
+                items: [FooterLink {
+                    label: "Analytics settings",
+                    href: analytics.privacy_notice,
+                }],
+            }],
+        }),
         integrations: config.telemetry.map(|enabled| Integrations {
             telemetry: Telemetry { enabled },
         }),

@@ -116,8 +116,9 @@ pub use composition::{
 mod https_address;
 pub use content::ResolvedContent;
 pub use documentation::{
-    DocumentationBuild, DocumentationInput, DocumentationManual, DocumentationManualAsset,
-    DocumentationManualPage, DocumentationModule, DocumentationNavigation,
+    DocumentationAnalytics, DocumentationBuild, DocumentationInput, DocumentationManual,
+    DocumentationManualAsset, DocumentationManualPage, DocumentationModule,
+    DocumentationNavigation,
 };
 pub use documentation_mounts::{
     DocumentationLowering, DocumentationMount, DocumentationMounts, ResolvedDocumentationMount,

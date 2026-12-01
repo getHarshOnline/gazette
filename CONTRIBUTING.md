@@ -8,7 +8,7 @@ Outside contributions are not yet being accepted. Opening them depends on review
 
 Keep content meaning, routes and publication relationships in the compiler and application. Adapters implement external effects; interfaces expose the shared behavior. Themes own presentation and workspaces supply selections. Update the affected callers, examples and tests together when a contract changes.
 
-Before the first release, replace obsolete names and update their callers in the same change; do not add compatibility aliases merely to preserve an unreleased spelling. Deliberate migration aliases have a separate purpose: keep their documented reasons and the behavior they support. Publication routes that have actually been released also retain their required aliases; the pre-release rule does not remove that supported capability.
+Before the first release, replace an obsolete name and update its callers in the same change, with no compatibility alias kept for an unreleased spelling. Two kinds of alias stay: a deliberate migration alias, with its documented reason and the behavior it supports, and the aliases a released publication route requires.
 
 Keep API documentation with the declaration that owns it. Explain inputs, results, effects, limits and useful failure cases for the caller. Generated reference comes from those declarations; change its source or generator rather than generated output. Write one Markdown paragraph per source line and format changed Markdown with `proseWrap: never`. Repository documentation links within this checkout or to public addresses its readers can open.
 
@@ -29,7 +29,7 @@ For a native operation change, follow the [CLI operation registry](interfaces/cl
 
 For current advisory-check instructions, run `python3 tools/check_dependencies.py --help`. The [distribution guide](docs/install.md#generate-distribution-notices) explains how to validate locked inputs and generate notices in a release or temporary directory. Keep required vendor notices intact; a passing check supplies neither legal review nor release approval.
 
-These maintenance chapters belong to the source checkout and are not selected as public developer-manual chapters. Keep source navigation here when adding one. Application integrations start in the [developer guide](docs/README.md).
+These maintenance chapters belong to the source checkout and are not selected as public developer-manual chapters, so link a new one from the table above. Application integrations start in the [developer guide](docs/README.md).
 
 ## Build and release checks
 

@@ -1,6 +1,6 @@
 # Gazette developer guide
 
-Gazette publishes a body of thought from the whole to its parts, and makes that structure what readers, search, feeds, JSON-LD and `llms.txt` index. This guide is for developers who build an editor integration, extend a Theme or embed Gazette in an application: the Rust compiler resolves content, relationships and addresses once for the CLI, agent server, editors and SDKs. Among the products [RawThoughts](https://rawthoughts.in/) builds, Gazette carries approved work outward, and it works as a product of its own.
+Gazette publishes a body of thought from the whole to its parts, and makes that structure what readers, search, feeds, JSON-LD and `llms.txt` index. This guide is for developers who build an editor integration, extend a Theme or embed Gazette in an application. The Rust compiler resolves content, relationships and addresses once, and the CLI, agent server, editors and SDKs all use that result. Among the products [RawThoughts](https://rawthoughts.in/) builds, Gazette carries approved work outward, and it works as a product of its own.
 
 To write and preview a publication, start with [Your first publication](https://rawthoughts.in/gazette/first-publication/).
 
@@ -60,7 +60,7 @@ Check a complete configuration from Node and locate a field in its source.
 
 Use [local rendering](local-rendering.md) to build or inspect site files and [preview](preview.md) to serve them locally. See [routing](routing.md), [links and crossings](links-and-crossings.md), [feeds](feeds.md), [JSON-LD](json-ld.md) and [deployment files](deployment-output.md) for what Gazette emits. To update a configured destination, follow [output materialization](output-materialization.md).
 
-Integrations that prepare public output also need [policy checks](policy-checks.md), [disclosure checks](output-disclosure.md) and [delivery observation](delivery.md). These operations are separate from ordinary analysis and rendering.
+Integrations that prepare public output also need [policy checks](policy-checks.md), [disclosure checks](output-disclosure.md) and [checks of the served site](delivery.md). These operations are separate from ordinary analysis and rendering.
 
 Use `gazette schema` to print a declaration schema, and `gazette <command> --help` for command inputs and permissions.
 

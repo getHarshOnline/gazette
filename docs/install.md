@@ -2,7 +2,7 @@
 
 Build the `gazette` executable on Linux or macOS. The same binary can check configuration, render a publication and run the local editor or agent server.
 
-For agent use, build the executable below, put its directory on your shell's `PATH`, then open your publication folder and [install the Gazette plugin](../integrations/agents/README.md). One plugin directory supplies the Claude Code and Codex skill and MCP configuration; Claude also receives explicit language-server discovery settings. The integration is under qualification and currently requires a source build.
+For agent use, build the executable below, put its directory on your shell's `PATH`, then open your publication folder and [install the Gazette plugin](../integrations/agents/README.md). One plugin directory supplies the Claude Code and Codex skill and MCP configuration; Claude also receives explicit language-server discovery settings. The agent integration is being tested and needs a source build for now.
 
 ## What a build needs
 

@@ -1,6 +1,6 @@
 # Gazette editor integration
 
-Extend Gazette's VS Code client without duplicating compiler behavior. The extension connects a workspace to the language server, starts application operations through MCP and presents diagnostics, navigation and reviewed edits.
+Extend Gazette's VS Code client without duplicating compiler behavior. The extension connects a workspace to the language server, starts application operations through MCP and presents diagnostics, navigation and edits the writer reviews before they apply.
 
 Use [the integration guide](../../docs/vscode.md) to load the extension or debug its connection. To edit your publication, follow [Write in VS Code](https://rawthoughts.in/gazette/write-with-feedback/).
 
@@ -21,7 +21,7 @@ To prepare a local VSIX, first build the Gazette executable for this host, then 
 npm run package -- --server /absolute/path/to/gazette --out /absolute/path/to/gazette.vsix
 ```
 
-The packaging tool checks the program's reported target, builds the client and assembles a temporary package beneath ignored `dist/`, with the native program in `server/`. It generates and checks fresh distribution notices in that same directory from the locked source inputs, rather than copying the held source-root inventory. It copies the installed help to that package's `README.md`, creates a platform-specific VSIX with pinned VSCE, then removes the temporary package. Run it on macOS or Linux, on arm64 or x64, with the matching native build; other targets are not supported by this tool. The offline generator needs the locked Cargo dependencies in the local cache; run `cargo fetch --locked` from the repository root when preparing a new build environment. The installed extension uses its bundled program when the User setting is empty. A source-checkout development host still needs an explicit User executable setting because no program is retained in the checkout.
+The packaging tool checks the program's reported target, builds the client and assembles a temporary package beneath ignored `dist/`, with the native program in `server/`. It generates the package's distribution notices fresh in that same directory from the locked source inputs and checks them, instead of copying the held source-root inventory. It copies the installed help to that package's `README.md`, creates a platform-specific VSIX with pinned VSCE, then removes the temporary package. Run it on macOS or Linux, on arm64 or x64, with the matching native build; other targets are not supported by this tool. The offline generator needs the locked Cargo dependencies in the local cache; run `cargo fetch --locked` from the repository root when preparing a new build environment. The installed extension uses its bundled program when the User setting is empty. A source-checkout development host still needs an explicit User executable setting because no program is retained in the checkout.
 
 ## Where to change the client
 
@@ -37,11 +37,11 @@ The route catalog names operations; live native discovery supplies their schemas
 
 ## Application operations
 
-The [application operation contract](../../docs/vscode.md#explicit-application-operations) owns the picker, guided/advanced requests, confirmation, receipts, canonical follow-up preparation and session retirement. It also explains how an uncertain post-dispatch outcome differs from a refusal before dispatch. Do not recreate those rules in command-specific handlers.
+The [application operation contract](../../docs/vscode.md#explicit-application-operations) defines how an operation is picked, how its guided and advanced requests are filled in and confirmed, the receipt it returns, how a canonical follow-up request is prepared from a result and session retirement. It also explains the difference between an operation refused before it was sent and one whose outcome is unknown after it was sent. Do not recreate those rules in command-specific handlers.
 
 ## Current editor context
 
-[Visible authoring context](../../docs/vscode.md#visible-authoring-context) and [sessions and overlays](../../docs/vscode.md#sessions-and-overlays) describe source selection, unsaved buffers, recapture and stale-result rejection. [Editor context and export](../../docs/vscode.md#editor-context-and-export) owns the read-only MCP handoff and private export. A source-setting change refreshes its authoring composition; it does not retire a separate application session.
+[Visible authoring context](../../docs/vscode.md#visible-authoring-context) and [sessions and overlays](../../docs/vscode.md#sessions-and-overlays) describe source selection, unsaved buffers, recapture and stale-result rejection. [Editor context and export](../../docs/vscode.md#editor-context-and-export) owns the read-only MCP handoff and private export. Changing a source setting refreshes its authoring composition; it does not retire a separate application session.
 
 ## Use the native editor features
 
@@ -55,6 +55,6 @@ Run `npm --prefix integrations/vscode run check` after changing the client. It t
 
 When updating the language client, check diagnostic versions and handler registration order. The native [LSP contract](../../docs/lsp.md) defines the source and version checks the extension must preserve.
 
-The installed help and changelog travel with the package. The screenshot below shows the native missing-reference diagnostic and collection completion in the generated Field Notes starter. Its PNG is included in `media/`, but VS Code's installed Details view does not render relative image links. Adding this image to the installed help therefore awaits an approved public image address. Before public distribution, set the approved repository address and extension icon, check the public help and image links, and qualify each platform package. The changelog marks the current candidate as unreleased until that work and publication are complete.
+The installed help and changelog travel with the package. The screenshot below shows the native missing-reference diagnostic and collection completion in the generated Field Notes starter. Its PNG is included in `media/`, but VS Code's installed Details view does not render relative image links. The installed help therefore leaves the image out until it has an approved public image address. Before the extension goes public, set the approved repository address and extension icon, check the public help and image links, and qualify each platform package. Until that work and publication are complete, the changelog lists the current candidate as unreleased.
 
 ![Gazette checks a new Field Notes page and offers a collection reference in VS Code.](media/editor.png)

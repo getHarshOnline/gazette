@@ -80,7 +80,11 @@ Private `page_resources` evidence records each page's source, recipe, dependenci
 
 The 0.1 font profile admits WOFF2 only. A font recipe must select exactly one retained file and performs complete WOFF2 decompression plus required `head`, `maxp` and `name` table parsing through the pinned decoder/parser pair. TrueType- and CFF-flavored single fonts are admitted; collections and unknown flavors are refused. Output preserves the exact retained WOFF2 bytes, while private evidence binds both encoded and reconstructed SFNT identities. No system font lookup, live filesystem read, network provider, automatic suffix admission or font subsetting occurs.
 
-`@font-face` is a closed stylesheet profile rather than a general opaque-at-rule escape. It requires exactly one family and one source descriptor. A URL-backed face requires one URL with explicit `format(woff2)`. A local fallback face may instead list 1–16 literal `local()` font names, each nonempty and control-free after decoding, with both its decoded name and the CSS parser’s serialized name (including any quotes or escapes) bounded to 256 UTF-8 bytes. Local names remain browser font lookups: they add no retained URL, font-byte evidence or installation claim. Generic family keywords, mixed local/URL lists, multiple URL candidates, technology hints, unknown descriptors and duplicates are refused. Optional style, weight, stretch and Unicode-range descriptors may appear once. The profile also admits one `font-display` value from `auto`, `block`, `swap`, `fallback` or `optional`; one finite nonnegative percentage for `size-adjust`; and either `normal` or one finite nonnegative percentage for each of `ascent-override`, `descent-override` and `line-gap-override`. No expression, unit substitution or duplicate spelling is accepted. The URL is resolved relative to the emitted stylesheet and must identify the emitted font resource; queries, fragments, cross-site, escaping and missing targets remain invalid under the existing complete output-reference closure. Preview serves the producer-declared resource as `font/woff2`; a filename alone never grants that declaration.
+`@font-face` follows a closed profile: Gazette checks every descriptor instead of passing the rule through. It requires exactly one family and one source descriptor. A URL-backed face requires one URL with explicit `format(woff2)`. A local fallback face may instead list 1–16 literal `local()` font names, each nonempty and control-free after decoding, with both its decoded name and the CSS parser’s serialized name (including any quotes or escapes) bounded to 256 UTF-8 bytes. Local names remain browser font lookups: they add no retained URL, font-byte evidence or installation claim. Generic family keywords, mixed local/URL lists, multiple URL candidates, technology hints, unknown descriptors and duplicates are refused.
+
+Optional style, weight, stretch and Unicode-range descriptors may appear once. The profile also admits one `font-display` value from `auto`, `block`, `swap`, `fallback` or `optional`; one finite nonnegative percentage for `size-adjust`; and either `normal` or one finite nonnegative percentage for each of `ascent-override`, `descent-override` and `line-gap-override`. No expression, unit substitution or duplicate spelling is accepted.
+
+The URL is resolved relative to the emitted stylesheet and must identify the emitted font resource; queries, fragments, cross-site, escaping and missing targets remain invalid under the existing complete output-reference closure. Preview serves the producer-declared resource as `font/woff2`; a filename alone never grants that declaration.
 
 ## Supply a Theme file from a shared source {#theme-resources-can-use-retained-shared-inputs}
 
@@ -88,11 +92,11 @@ A workspace may supply a Theme resource's already declared logical input from an
 
 Package-local and mounted inputs share one virtual resource-input tree. For example, a Theme-local Sass entry can import a declared mounted token partial at its logical path without copying the token source into the Theme repository. Existing resource adapters consume retained bytes from that tree, with the same input, dependency, compiler and output checks as local inputs. Their public resource records and serving URLs remain unchanged.
 
-The selected Theme/dependency closure brings its mounted source keys into the normal bounded acquisition, once per exact source key. Missing or nonregular inputs, undeclared targets and package-local/mounted ambiguity refuse metadata; no fallback file search or successful partial resource is returned. Compilation and retained replay never reopen those native sources. The private resource evidence preserves each logical input's original alias, source key, entry and exact retained identities rather than treating the virtual path as native provenance.
+The selected Theme/dependency closure brings its mounted source keys into the normal bounded acquisition, once per exact source key. Missing or nonregular inputs, undeclared targets and package-local/mounted ambiguity refuse metadata; no fallback file search or successful partial resource is returned. Compilation and retained replay never reopen those native sources. The private resource evidence keeps each logical input's original alias, source key, entry and exact retained identities, so the virtual path is never mistaken for where the file came from.
 
 Shared inputs apply to Theme resource recipes, not page companions, template mounts or Mintlify inputs. Page-local resources continue to use their owning content source.
 
-For a mounted `dot-image` recipe, the existing explicit diagram-acquisition path resolves the single declared input to its original retained source and entry. It requires the same pinned `dot_renderer` executable and execution permission as local DOT, validates the generated PNG and retains its exact input/output binding. Resource rendering checks those retained bytes, then expresses input identity and dependency paths in the virtual resource namespace; it does not confuse those paths with native provenance, reread the source or execute Graphviz again. The executable pin alone does not make the generator's libraries, plugins, fonts or other ambient dependencies hermetic.
+For a mounted `dot-image` recipe, the existing explicit diagram-acquisition path resolves the single declared input to its original retained source and entry. It requires the same pinned `dot_renderer` executable and execution permission as local DOT, validates the generated PNG and retains its exact input/output binding. Resource rendering checks those retained bytes, then expresses input identity and dependency paths in the virtual resource namespace. It keeps those virtual paths apart from the native source paths, and it neither rereads the source nor runs Graphviz again. The executable pin alone does not make the generator's libraries, plugins, fonts or other ambient dependencies hermetic.
 
 ## Captured image transformations
 
@@ -111,7 +115,7 @@ build = { kind = "raster-image", entry = "photos/source.png", input_format = "pn
 
 The shared public resource kind is `png-image`, `jpeg-image` or `webp-image`. Theme chooses how to present its URL and supply authored alternative text; Gazette does not invent captions or image meaning. Both page resources and site-selected resources carry `image` geometry in the same public resource projection: `source` is the stored pixel size, `oriented` is its size after selected orientation handling, and `output` is the actual encoded size. Each has `width` and `height`. The raster adapter decodes the final encoded artifact to check its output dimensions; renderers do not reread images or guess dimensions from a resize request. Theme can set intrinsic HTML dimensions from `resource.image.output.width` and `.height`; JSON receives those same facts. Scripts, styles and fonts omit `image`. Preview and disclosure dispatch use the generated representation, even for an extensionless or misleadingly named output. Private evidence retains the exact recipe, source hash, compiler profile and output hash.
 
-The raster adapter consumes only retained bytes and uses the maintained image library for transformations. Resource input/output ceilings apply alongside `resource::Limits.raster` pixel/buffer ceilings. These are bounded operations, not a process-wide allocation sandbox. Sampling is premultiplied-alpha in encoded channel space, not an ICC/color-managed transform. Re-encoding does not grant disclosure approval; the existing output review remains separate. Animation, video, other raster codecs, automatic responsive variants, colour-profile transformation, wide-gamut output and browser/color-management qualification are not supplied by this PNG/JPEG/WebP profile.
+The raster adapter consumes only retained bytes and uses the maintained image library for transformations. Resource input/output ceilings apply alongside `resource::Limits.raster` pixel/buffer ceilings. These are bounded operations, not a process-wide allocation sandbox. Sampling is premultiplied-alpha in encoded channel space, not an ICC/color-managed transform. Re-encoding grants no disclosure approval; the existing [output disclosure review](output-disclosure.md#raster-metadata-in-policy-checks) remains separate. Animation, video, other raster codecs, automatic responsive variants, colour-profile transformation, wide-gamut output and browser/color-management qualification are not supplied by this PNG/JPEG/WebP profile.
 
 ### Bind an original image to its compiled rendition
 
@@ -147,6 +151,17 @@ Each original admits up to 16 additional candidates. They must share the fallbac
 
 The image model exposes `responsive.sizes` and `responsive.default`, with `responsive.light` and `responsive.dark` when those modes are declared. Each candidate is `{url, width}`, ordered by increasing pixel width and including the mode's fallback. Existing `destination` and `variants` keep the full fallback URLs for image expansion. Native HTML also emits a declared dark mode as a `picture` source ahead of the default `img`, with the dark candidates and the same `sizes`, so the browser chooses the dark rendition before any script runs; the source's `media` follows the Theme's [starting colour mode](theme-reference.md#initial-color-mode). A Theme changing display mode updates that source's `media`, or the image's `srcset`, `sizes` and `src` where there is no source, from the same image record; it does not derive another filename. Page resources expose `responsive_of` for additional candidates and retain the unique `rendition_of` on the fallback. Both identify the original's serving URL, using the selected public or local base.
 
+Raster variants can also be composed in a stylesheet resource, for example:
+
+```css
+.illustration {
+  background-image: image-set("thumbnail.png" 1x type("image/png"),
+                             "thumbnail-dense.jpg" 2x type("image/jpeg"));
+}
+```
+
+Declare both raster recipes and the stylesheet using the existing resource settings. Relative URLs resolve from the stylesheet's emitted route, not its source folder. Every candidate must exist in the final output, even one a browser might skip because of its resolution or type hint. The same checked references reach Theme and the model; a missing candidate refuses the build before staging. Gazette preserves the native CSS rather than choosing a device-dependent image. Variant generation remains explicit; the browser chooses among the emitted candidates. The syntax follows the [CSS Images image-set definition](https://www.w3.org/TR/css-images-4/#image-set-notation).
+
 ## Static SVG images
 
 The separate `svg-image` recipe admits exactly one retained UTF-8 SVG and emits its exact bytes. It is an inert static-image profile, not a general XML, HTML or SVG application runtime:
@@ -173,7 +188,7 @@ inline = true
 width = 480
 ```
 
-The SVG must already be an automatic leaf-page companion or an explicit `svg-image` page resource. Inline rendering adds stricter validation; it does not make arbitrary SVG or raw HTML admissible. Unsupported content fails with a diagnostic instead of being silently removed. The emitted external resource retains its original bytes. A declared width sizes the inline SVG before scripts run, preserving its intrinsic viewport ratio, or its view-box ratio when intrinsic dimensions are absent. Theme CSS can constrain that width to the available column. [Image renditions](markdown.md#declare-image-renditions) explains occurrence identity, the hidden image fallback and viewer integration.
+The SVG must already be an automatic leaf-page companion or an explicit `svg-image` page resource. Inline rendering adds stricter validation, so arbitrary SVG and raw HTML still fail. Unsupported content fails with a diagnostic instead of being silently removed. The emitted external resource retains its original bytes. A declared width sizes the inline SVG before scripts run, preserving its intrinsic viewport ratio, or its view-box ratio when intrinsic dimensions are absent. Theme CSS can constrain that width to the available column. [Image renditions](markdown.md#declare-image-renditions) explains occurrence identity, the hidden image fallback and viewer integration.
 
 The first inline profile supports exactly `svg`, `g`, `title`, `desc`, `path`, `text`, `tspan`, `rect`, `circle`, `ellipse`, `line`, `polyline` and `polygon`. Names are case-sensitive, the single root declares `xmlns="http://www.w3.org/2000/svg"`, and nested SVG roots or alternate namespaces are refused. It admits geometry and transforms, fill/stroke and their presentation attributes, opacity, font family/size/weight/style, text anchoring and spacing, `viewBox`, dimensions and aspect ratio. `id`, `aria-labelledby`, `aria-describedby` and `role="img"` supply accessible descriptions. IDs must be unique ASCII letters, digits, hyphens or underscores, at most 256 bytes; accessibility references must resolve inside the same SVG. Each occurrence receives its own generated ID prefix, including repeated figures and notebook cells.
 
@@ -181,16 +196,11 @@ Live typography and colours can use `currentColor` or CSS variables such as `fon
 
 Admission limits retained input to one MiB, 100,000 decoded events, 64 nested elements, 64 attributes per element and 64 KiB per attribute value. The enclosing Markdown plan and final output enforce their own byte limits. Inline rendering does not fetch files, execute code, infer captions or change image ownership.
 
-Explicit variants can be composed with a stylesheet resource, for example:
+### External SVG layout
 
-```css
-.illustration {
-  background-image: image-set("thumbnail.png" 1x type("image/png"),
-                             "thumbnail-dense.jpg" 2x type("image/jpeg"));
-}
-```
+The existing SVG validator records root viewport geometry for both explicit `svg-image` resources and automatic leaf-page companions. The public `svg` evidence is separate from raster `image` geometry. Positive finite absolute root width and height establish the ratio; otherwise a valid `viewBox` may establish it. View-box offsets do not change the ratio. Percentage and automatic lengths do not establish intrinsic dimensions.
 
-Declare both raster recipes and the stylesheet using the existing resource settings. Relative URLs resolve from the stylesheet's emitted route, not its source folder. Every candidate must exist in the final output, even one a browser might skip because of its resolution or type hint. The same checked references reach Theme and the model; a missing candidate refuses the build before staging. Gazette preserves the native CSS rather than choosing a device-dependent image. Variant generation remains explicit; the browser chooses among the emitted candidates. The syntax follows the [CSS Images image-set definition](https://www.w3.org/TR/css-images-4/#image-set-notation).
+Native image HTML uses a known natural width or the authored display width and reserves the proportional height before scripts run. A view-box ratio alone does not invent a natural pixel size. For both rasters and SVGs, fragment-selected views and mode variants with unverified or differing ratios receive no borrowed geometry. Exact SVG bytes and the existing admission policy remain unchanged.
 
 ## Resource caching
 
@@ -198,10 +208,4 @@ Multi-site SDK rendering shares a session-local resource cache; watch keeps it a
 
 The default cache holds at most 128 successful requests and 32 MiB of logical payload: keys, output, dependency/reference strings and compiler profiles. It evicts oldest entries first and bypasses oversized results. `ResourceCacheLimits` can change those allowances; zero disables retention. Container overhead and returned copies are additional memory. Cache hits do not change artifact identity.
 
-The persistent whole-site cache is separate. It stores an already completed output tree under its source, configuration, Theme/template, tool and semantic identities. A warm whole-site hit can bypass rendering. A clean cache write must revalidate the complete plan under the same adapters, options and limits. Neither cache grants publication approval or bypasses the relevant output and release checks.
-
-### External SVG layout
-
-The existing SVG validator records root viewport geometry for both explicit `svg-image` resources and automatic leaf-page companions. The public `svg` evidence is separate from raster `image` geometry. Positive finite absolute root width and height establish the ratio; otherwise a valid `viewBox` may establish it. View-box offsets do not change the ratio. Percentage and automatic lengths do not establish intrinsic dimensions.
-
-Native image HTML uses a known natural width or the authored display width and reserves the proportional height before scripts run. A view-box ratio alone does not invent a natural pixel size. For both rasters and SVGs, fragment-selected views and mode variants with unverified or differing ratios receive no borrowed geometry. Exact SVG bytes and the existing admission policy remain unchanged.
+The persistent whole-site cache is separate. It stores an already completed output tree under its source, configuration, Theme/template, tool and semantic identities. A warm whole-site hit can bypass rendering. A clean cache write must revalidate the complete plan under the same adapters, options and limits. Neither cache grants publication approval, and output reused from either goes through the same output and release checks as a fresh render.

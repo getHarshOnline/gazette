@@ -167,6 +167,9 @@ pub struct PublicationContacts {
     /// Explicit discovery/contact interface, independent from correspondence and rights.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discovery: Option<String>,
+    /// Public booking page for appointments about this publication's work.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appointment: Option<HttpsAddress>,
 }
 
 /// One named public profile reference; platform naming activates no provider behavior.

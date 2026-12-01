@@ -18,9 +18,23 @@ pub struct DocumentationBuild {
     /// Public overview of this manual collection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Site-wide privacy link and optional consented page-view measurement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analytics: Option<DocumentationAnalytics>,
     /// Navigation order is configured order, independent from source acquisition order.
     #[serde(default, deserialize_with = "crate::tables::many")]
     pub modules: Vec<DocumentationModule>,
+}
+
+/// Public controls for a documentation site's optional Google Analytics tag.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentationAnalytics {
+    /// Public privacy notice linked from the footer and Analytics settings.
+    pub privacy_notice: super::HttpsAddress,
+    /// GA4 measurement ID. Omitting it exposes the notice and control with measurement off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measurement_id: Option<String>,
 }
 
 /// One authored product manual selected from a retained workspace source.
@@ -180,6 +194,18 @@ pub(super) fn validate(
                 brand.id.as_str(),
                 publication.site.as_str()
             );
+            if let Some(analytics) = &build.analytics
+                && analytics.measurement_id.as_ref().is_some_and(|id| {
+                    !gazette_core::documentation::Analytics::valid_measurement_id(id)
+                })
+            {
+                super::resolve::report(
+                    errors,
+                    "workspace_documentation_analytics_id",
+                    &format!("{field}.analytics.measurement_id"),
+                    Some(&publication.site),
+                );
+            }
             if build.modules.is_empty() {
                 super::resolve::report(errors, "workspace_documentation_empty", &field, None);
             }

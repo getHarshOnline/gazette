@@ -2,7 +2,7 @@
 
 This source-owned starter creates a persistent publication with an introductory collection, two notes, their explicit reading relationships and a small HTML theme. It leaves the workspace and authored pages available for editing. It is separate from the disposable compiler check in `examples/quickstart`.
 
-The [product tutorial](https://rawthoughts.in/gazette/first-publication/) owns the complete create, edit and preview instructions. Developers need Python 3 to exercise this starter and the [source-built Gazette executable](../../docs/install.md#what-a-build-needs) to compile the result. The script is an example helper, not a Gazette CLI command.
+The [product tutorial](https://rawthoughts.in/gazette/first-publication/) owns the complete create, edit and preview instructions. Developers need Python 3 to run this starter and the [source-built Gazette executable](../../docs/install.md#what-a-build-needs) to compile the result. The script is an example helper, not a Gazette CLI command.
 
 Run `python3 examples/first-publication/create.py --help` from the repository root to inspect its input. It writes only a new explicitly named directory and refuses any existing destination. All source paths in the resulting workspace refer to that directory. It starts no listener, invokes no build and creates no Git, store or release state.
 
@@ -22,4 +22,4 @@ The portable workflow is configured to run the same command on macOS and Linux; 
 
 `configure_math.py` prepares create-only local typesetter settings and a successor request for this publication, preserving the current request's other selections. It reads the explicitly selected Gazette checkout, request and Node executable; it starts no process beyond querying that interpreter's version. The [math task](https://rawthoughts.in/gazette/typeset-mathematics/) owns profile selection, article changes and preview instructions.
 
-`documentation/` supplies two native manual pages and a separate product-help collection for the [developer-documentation task](https://rawthoughts.in/gazette/publish-developer-documentation/). They explain the same title change for its author and for someone writing a note-processing tool. Their public source links form a two-way handoff; private preview mappings connect the actual Gazette and Mintlify listeners.
+`documentation/` supplies two native manual pages and a separate product-help collection for the [developer-documentation task](https://rawthoughts.in/gazette/publish-developer-documentation/). They explain the same title change for its author and for someone writing a note-processing tool. The manual pages and the product help link to each other at their public addresses, and during local preview a private mapping points those links at the running Gazette and Mintlify servers instead.

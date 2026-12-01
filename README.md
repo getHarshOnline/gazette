@@ -15,7 +15,7 @@ Use one workspace for a single publication or several connected ones. Each publi
 - Produces search data, feeds, sitemaps, JSON-LD, Markdown counterparts and `llms.txt` from the publication model.
 - Provides compiler feedback in VS Code and a local preview that rebuilds as you save writing and Theme changes.
 - Assembles repository manuals and generated library/API reference into Mintlify documentation sites.
-- Records publication state and release history in SQLite, and supports reviewed output preparation, authorized Git delivery and destination read-back.
+- Records publication state and release history in SQLite, keeps prepared output for review, pushes it to Git once the publisher's authorization is verified, and reads the destination back to see what arrived.
 
 Gazette runs locally from source. It is not a hosted publishing service, and its unreleased APIs and wire formats may change.
 
@@ -63,13 +63,13 @@ These six live publications share [Base](https://github.com/getHarshOnline/gazet
 
 ## Publishing
 
-A preview, a generated output tree and a public release are different results. Gazette can retain local output for review, prepare an exact release, verify the publisher's authorization and push to the configured Git destination. GitHub Pages or Mintlify then builds that repository. Destination read-back and served-page checks establish what actually arrived.
+A preview, a generated output tree and a public release are different results. Gazette can retain local output for review, prepare an exact release, verify the publisher's authorization and push to the configured Git destination. GitHub Pages or Mintlify then builds that repository. Reading the destination back and checking the served pages show what actually arrived.
 
 An interrupted delivery keeps its recorded outcome for recovery; it is not silently retried. See [releasing](docs/releasing.md), [store](docs/store.md) and [recovery](docs/recovery.md) when integrating that workflow.
 
 ## Three documentation paths
 
-There are two documentation audiences, with three kinds of source material:
+Gazette's documentation serves two audiences, people using the product and developers working with the code, from three kinds of source:
 
 1. **Product help** teaches understanding and using the product. It is authored Content, composed as a documentation collection alongside the publication.
 2. **Developer manuals** explain code integration, architecture, source builds and extension. They stay in the repository and are selected for Mintlify. Contributor checklists stay in the source checkout, reached through [Contributing](CONTRIBUTING.md).
@@ -91,9 +91,9 @@ The [developer guide](docs/README.md) connects the integration guides and exact 
 
 [Build and test setup](docs/install.md) lists the tool versions, executable paths and checks used by contributors. Tests live with their owning packages; architecture checks enforce the dependency boundaries. [Contributing](CONTRIBUTING.md) explains the development rules and leads to the maintenance chapters for dependencies, generators, MCP and VS Code.
 
-Rust API documentation stays with its items. Public operations describe the inputs, effects, limits and errors a caller needs to handle. Documentation lints check those contracts and their links. Run `python3 tools/generate_distribution_evidence.py --check` to validate those inputs without writing files, or pass `--output-root` to prepare a release or temporary directory. The [distribution guide](docs/install.md#generate-distribution-notices) explains the output and its limits.
+Rust API documentation stays with its items. Public operations describe the inputs, effects, limits and errors a caller needs to handle. Documentation lints check those contracts and their links. Run `python3 tools/generate_distribution_evidence.py --check` to validate the locked distribution inputs without writing files, or pass `--output-root` to prepare a release or temporary directory. The [distribution guide](docs/install.md#generate-distribution-notices) explains the output and its limits.
 
-Build and test Gazette locally on Linux x86-64 or macOS arm64. Run `python3 tools/check_dependencies.py --help` to scan the locked dependency graphs with the documented tools. Review advisories with the release inputs.
+Build and test Gazette locally on Linux x86-64 or macOS arm64. Run `python3 tools/check_dependencies.py --help` for how to scan the locked dependency graphs with the documented tools, and read the advisory reports for the exact dependency locks you release.
 
 ## Licence
 

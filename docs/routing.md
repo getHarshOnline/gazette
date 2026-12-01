@@ -43,7 +43,7 @@ Containment can cross configured sources bound to the same site: a publication c
 
 A root documentation collection with slug `gadget` serves its introduction at `/gadget/`, with a child `getting-started` at `/gadget/getting-started/`. Project facts join after these routes exist. Developer documentation keeps its separate configured destination.
 
-Existing explicit routes take precedence and retain their canonical, alias and mirror declarations. A derived node adds no automatic aliases. All explicit and derived routes pass the same canonical, collision, base URL and output checks; generated paths also consume bounded text allowances. Derived values have no fabricated frontmatter span. Without publication routing, a missing route remains unrouted for structural inspection.
+Existing explicit routes take precedence and retain their canonical, alias and mirror declarations. A derived node adds no automatic aliases. All explicit and derived routes pass the same canonical, collision, base URL and output checks; generated paths also consume bounded text allowances. Derived values have no frontmatter span. Without publication routing, a missing route remains unrouted for structural inspection.
 
 ## Explicit address exceptions
 

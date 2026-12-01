@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.9 — Unreleased
+## 0.1.9 (unreleased)
 
 - Include a native Gazette program in each platform package, with an optional override in User Settings.
 - Discover publication pages and configuration from `gazette.toml`, including configured sources outside the open folder and newly opened pages beneath a content source.
