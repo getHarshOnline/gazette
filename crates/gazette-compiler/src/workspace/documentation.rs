@@ -35,6 +35,12 @@ pub struct DocumentationAnalytics {
     /// GA4 measurement ID. Omitting it exposes the notice and control with measurement off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub measurement_id: Option<String>,
+    /// Public release label for this documentation build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    /// Declared public domains for referral attribution.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub referrer_domains: Vec<String>,
 }
 
 /// One authored product manual selected from a retained workspace source.
@@ -194,17 +200,37 @@ pub(super) fn validate(
                 brand.id.as_str(),
                 publication.site.as_str()
             );
-            if let Some(analytics) = &build.analytics
-                && analytics.measurement_id.as_ref().is_some_and(|id| {
+            if let Some(analytics) = &build.analytics {
+                if analytics.measurement_id.as_deref().is_some_and(|id| {
                     !gazette_core::documentation::Analytics::valid_measurement_id(id)
-                })
-            {
-                super::resolve::report(
-                    errors,
-                    "workspace_documentation_analytics_id",
-                    &format!("{field}.analytics.measurement_id"),
-                    Some(&publication.site),
-                );
+                }) {
+                    super::resolve::report(
+                        errors,
+                        "workspace_documentation_analytics_id",
+                        &format!("{field}.analytics.measurement_id"),
+                        Some(&publication.site),
+                    );
+                }
+                if analytics.release.as_deref().is_some_and(|label| {
+                    !gazette_core::documentation::Analytics::valid_release(label)
+                }) {
+                    super::resolve::report(
+                        errors,
+                        "workspace_documentation_analytics_release",
+                        &format!("{field}.analytics.release"),
+                        Some(&publication.site),
+                    );
+                }
+                if analytics.referrer_domains.iter().any(|domain| {
+                    !gazette_core::documentation::Analytics::valid_referrer_domain(domain)
+                }) {
+                    super::resolve::report(
+                        errors,
+                        "workspace_documentation_analytics_referrer_domains",
+                        &format!("{field}.analytics.referrer_domains"),
+                        Some(&publication.site),
+                    );
+                }
             }
             if build.modules.is_empty() {
                 super::resolve::report(errors, "workspace_documentation_empty", &field, None);

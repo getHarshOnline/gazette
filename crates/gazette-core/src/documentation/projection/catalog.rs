@@ -3,6 +3,12 @@
 use super::*;
 
 impl LinkProjection {
+    /// Known reading routes whose page registrations carry complete provider evidence.
+    /// Final catalog validation checks each route and its artifacts against the assembled output.
+    pub fn reading_routes(&self) -> impl Iterator<Item = &str> {
+        self.descriptions.keys().map(|route| self.page_route(route))
+    }
+
     /// Attach admitted semantic facts and exact artifacts to one existing page registration.
     /// This does not create a route or infer title/text from source paths.
     /// # Errors

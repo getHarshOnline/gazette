@@ -28,6 +28,11 @@ const THEME_MANIFEST: &[u8] =
 const THEME_TEMPLATE: &[u8] = br#"{{ presentation.surface.kind }}|{{ presentation.chrome.skip_to_content_label }}|{{ presentation.chrome.navigation[0].label }}|{{ presentation.browser_theme_colors.light }}|{% if presentation.search %}{{ presentation.search.no_script_destination.route.canonical_url }}{% else %}absent{% endif %}|{{ presentation.capabilities["publication.search/v1"].state }}{% if presentation.capabilities["publication.search/v1"].state == "available" %}|{{ presentation.capabilities["publication.search/v1"].value.index }}|{{ presentation.search.url }}{% endif %}"#;
 const PLUGIN_MANIFEST: &[u8] = b"package='capabilities'\n[providers.shared]\nimplements=['publication.search/v1','commerce.selector/v1']\n[resources.'module:unselected']\ninputs=['unselected.ts']\nbuild={kind='browser-module',entry='unselected.ts'}\n";
 const PAGE: &[u8] = b"+++\n[content]\nid='content:one'\nsite='site:one'\ntitle='Retained'\nlifecycle='draft'\nroute={path='/'}\nstructure={kind='page',family={kind='article'}}\n+++\n# Retained body\n";
+const ENQUIRY_PAGES: &[(&str, &[u8])] = &[
+    ("article.md", b"+++\n[content]\nid='content:one'\nsite='site:one'\ntitle='Article'\nlifecycle='published'\nroute={path='/'}\nstructure={kind='page',family={kind='article'}}\n+++\n# Article\n"),
+    ("service.md", b"+++\n[content]\nid='content:service'\nsite='site:one'\ntitle='Service'\nlifecycle='published'\nroute={path='/services/'}\nsubject={kind='service',id='service:one',name='Service',provider='owner:one'}\nstructure={kind='page',family={kind='utility'}}\n+++\n# Service\n"),
+    ("draft.md", b"+++\n[content]\nid='content:draft'\nsite='site:one'\ntitle='Private draft'\nlifecycle='draft'\nroute={path='/draft/'}\nstructure={kind='page',family={kind='article'}}\n+++\n# Private draft\n"),
+];
 
 #[test]
 fn selected_search_page_is_in_presentation_but_not_its_own_search_corpus() {
@@ -150,6 +155,8 @@ fn captured(root: &Path, limits: source::Limits) -> Result<CapturedSource, sourc
             ("plugin.toml", PLUGIN_MANIFEST),
             ("unselected.ts", b"export const neverCompiled = true;"),
         ]
+    } else if root == Path::new("/fixture/enquiry-content") {
+        ENQUIRY_PAGES
     } else {
         assert_eq!(root, Path::new("/fixture/content"));
         &[("authored.md", PAGE)]
@@ -773,6 +780,35 @@ fn browser_configuration() -> String {
     gazette_configuration(true, "static-search", "publication.search/v1", "required", None)
         .replace("[[principals]]", "'publication.analytics/v1'={state='enabled',provider={kind='gazette',provider='google-analytics-client'},requirement='required'}\n'publication.webmcp/v1'={state='enabled',provider={kind='gazette',provider='webmcp-client'},requirement='required'}\n[[principals]]")
         .replace("machine={search='lexical'}", "machine={search='lexical'}\nprocessing={analytics={enabled=true,provider='google-analytics',measurement_id='G-ABC123'},webmcp={enabled=true,tools=['current_page','search']}}")
+}
+
+#[test]
+fn only_a_selected_service_receives_public_canonical_enquiry_origins() {
+    let reader = Reader::default();
+    let config = browser_configuration()
+        .replace("deployable=false", "deployable=true")
+        .replace("root='/fixture/content'", "root='/fixture/enquiry-content'")
+        .replace(
+            "[[brands]]",
+            "[sites.composition.invitations.'reader:services']\nstate='enabled'\ndestination='content:service'\narticles=true\n[[brands]]",
+        );
+    let mut inputs = acquired_with_reads(&reader, &config, 4);
+    inputs
+        .acquire_direct_local_capabilities(toml::Limits::default(), Default::default())
+        .unwrap();
+    let rendered = render(&inputs).unwrap();
+    let tree = rendered.site().output();
+    let model: Value = serde_json::from_slice(tree.file(&path("model.json")).unwrap()).unwrap();
+    let pages = &model["pages"];
+    assert!(pages["content:one"]["presentation"]["enquiry_origins"].is_null());
+    assert!(pages["content:draft"]["presentation"]["enquiry_origins"].is_null());
+    assert_eq!(
+        pages["content:service"]["presentation"]["enquiry_origins"],
+        serde_json::json!([
+            {"site":"site:one", "content":"content:one", "url":"https://example.test/"},
+            {"site":"site:one", "content":"content:service", "url":"https://example.test/services/"}
+        ])
+    );
 }
 
 #[test]

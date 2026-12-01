@@ -229,9 +229,51 @@ pub struct Analytics<'a> {
     pub privacy_notice: &'a str,
     /// Public GA4 measurement ID. Absence keeps measurement off.
     pub measurement_id: Option<&'a str>,
+    /// Optional public release label for consented page views.
+    pub release: Option<&'a str>,
+    /// Known public domains that can identify an external referral.
+    pub referrer_domains: &'a [String],
 }
 
 impl Analytics<'_> {
+    /// Check that a declared referring domain is a lowercase public DNS name.
+    pub fn valid_referrer_domain(domain: &str) -> bool {
+        let Some((lower, suffix)) = domain.rsplit_once('.') else {
+            return false;
+        };
+        domain.len() <= 253
+            && !matches!(
+                suffix,
+                "example" | "internal" | "invalid" | "local" | "localhost" | "test"
+            )
+            && suffix
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_lowercase)
+            && lower.split('.').chain([suffix]).all(|label| {
+                let bytes = label.as_bytes();
+                !bytes.is_empty()
+                    && bytes.len() <= 63
+                    && bytes[0] != b'-'
+                    && bytes[bytes.len() - 1] != b'-'
+                    && bytes.iter().all(|byte| {
+                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-'
+                    })
+            })
+    }
+
+    /// Check that a release label is one bounded public analytics value.
+    pub fn valid_release(label: &str) -> bool {
+        label.len() <= 64
+            && label
+                .bytes()
+                .next()
+                .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+            && label.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-')
+            })
+    }
+
     /// Check the syntax of a GA4 measurement ID without contacting Google.
     pub fn valid_measurement_id(id: &str) -> bool {
         id.strip_prefix("G-").is_some_and(|suffix| {

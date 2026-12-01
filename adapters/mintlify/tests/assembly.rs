@@ -1119,6 +1119,8 @@ Use [the guide](checklist.md) with `library.open()` and "verify" the result. Thi
                     analytics: Some(gazette_core::documentation::Analytics {
                         privacy_notice: "https://example.test/privacy/#measurement",
                         measurement_id: None,
+                        release: Some("2026-12-01-attribution"),
+                        referrer_domains: &["youtube.com".to_owned()],
                     }),
                 },
             },
@@ -1129,6 +1131,15 @@ Use [the guide](checklist.md) with `library.open()` and "verify" the result. Thi
     let script = std::str::from_utf8(script).unwrap();
     assert!(script.contains(r#""measurement":null"#));
     assert!(script.contains(r#""publicBase":"https://docs.example.test/""#));
+    assert!(script.contains(r#""release":"2026-12-01-attribution""#));
+    assert!(script.contains(r#""referrerDomains":["youtube.com"]"#));
+    let (_, settings) = script.trim().rsplit_once("})(").unwrap();
+    let settings: serde_json::Value =
+        serde_json::from_str(settings.strip_suffix(");").unwrap()).unwrap();
+    let reading_routes = settings["readingRoutes"].as_array().unwrap();
+    assert!(reading_routes.contains(&json!("library/checklist")));
+    assert!(reading_routes.contains(&json!("library/start")));
+    assert!(!reading_routes.contains(&json!("library/unknown")));
     let config: serde_json::Value =
         serde_json::from_slice(output.file(&"docs.json".parse().unwrap()).unwrap()).unwrap();
     assert_eq!(

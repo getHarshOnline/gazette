@@ -121,12 +121,23 @@ pub(super) struct BrowserPage<'a> {
     pub body_text: &'a str,
 }
 
+/// One public canonical page that can be named by an enquiry link.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(super) struct EnquiryOrigin<'a> {
+    pub site: &'a Key,
+    pub content: &'a Key,
+    pub url: &'a str,
+}
+
 /// Gazette-admitted presentation facts; Theme never selects providers or opens packages.
 #[derive(Serialize, schemars::JsonSchema)]
 pub(super) struct Presentation<'a> {
     /// Explicit public current-page value, absent outside eligible authored pages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub webmcp: Option<&'a BrowserPage<'a>>,
+    /// Public page coordinates for an explicitly selected service invitation destination.
+    #[serde(skip_serializing_if = "<[EnquiryOrigin<'_>]>::is_empty")]
+    pub enquiry_origins: &'a [EnquiryOrigin<'a>],
     /// Existing public publication metadata for generated views without a page site object.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publication: Option<gazette_compiler::authored::PublicationMetadata<'a>>,
@@ -180,6 +191,7 @@ impl<'a> Presentation<'a> {
     ) -> Self {
         Self {
             webmcp: None,
+            enquiry_origins: &[],
             publication: None,
             redirect_destination: None,
             graph: None,
@@ -218,6 +230,7 @@ impl<'a> Presentation<'a> {
     ) -> Self {
         Self {
             webmcp: None,
+            enquiry_origins: &[],
             publication: None,
             redirect_destination: None,
             graph: None,

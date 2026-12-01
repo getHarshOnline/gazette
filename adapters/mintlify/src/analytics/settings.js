@@ -1,9 +1,14 @@
 settings => {
-  const { publicBase, noticeUrl, measurement } = settings;
+  const { publicBase, noticeUrl, measurement, release, referrerDomains, readingRoutes } = settings;
   const base = new URL(publicBase);
-  if (location.origin !== base.origin || !location.pathname.startsWith(base.pathname)
-      || document.querySelector('.gazette-docs-analytics')) return;
-  const choiceKey = 'gazette-docs-analytics-v1';
+  const inScope = () => location.origin === base.origin && location.pathname.startsWith(base.pathname);
+  if (!inScope() || document.querySelector('.gazette-docs-analytics')) return;
+  const readingPaths = new Set(readingRoutes.map(route => new URL(route, base).pathname));
+  function knownPath() {
+    const path = location.pathname.replace(/\/$/, '');
+    return inScope() && readingPaths.has(path) ? path : null;
+  }
+  const choiceKey = 'gazette-docs-analytics-v2';
   const disabled = 'ga-disable-' + measurement;
   const tagsDenied = {
     ad_storage: 'denied',
@@ -13,6 +18,7 @@ settings => {
   };
   let lastPage;
   let started = false;
+  let arrivalReferrer = '';
 
   function readChoice() {
     try {
@@ -23,6 +29,7 @@ settings => {
   }
 
   const layerName = 'gazetteDocsAnalyticsLayer';
+  let loaded = false;
   let ready = false;
   let withdrawn = false;
 
@@ -30,19 +37,41 @@ settings => {
     window[layerName].push(arguments);
   }
 
-  function pageOptions() {
-    return {
-      page_location: location.origin + location.pathname,
+  function referrerOrigin() {
+    try {
+      const address = new URL(document.referrer);
+      const host = address.hostname;
+      if (host === base.hostname || !/^https?:$/.test(address.protocol)
+          || address.username || address.password || address.port) return '';
+      const domain = referrerDomains.reduce((match, declared) => {
+        const known = host === declared || host.endsWith('.' + declared);
+        return known && declared.length > match.length ? declared : match;
+      }, '');
+      if (domain) return 'https://' + domain + '/';
+    } catch { /* A visit may have no referrer. */ }
+    return '';
+  }
+
+  function pageOptions(path) {
+    const route = path.slice(base.pathname.length);
+    const fields = {
+      page_location: location.origin + path,
       page_title: '',
-      page_referrer: '',
-      ignore_referrer: true,
+      page_referrer: lastPage === undefined ? arrivalReferrer : '',
+      ignore_referrer: lastPage !== undefined || !arrivalReferrer,
       send_page_view: false,
+      site: 'site:' + base.hostname,
+      content_group: 'documentation',
     };
+    if (/^[a-zA-Z0-9._/-]{1,95}$/.test(route)) fields.content_id = 'docs:' + route;
+    if (release) fields.release = release;
+    return fields;
   }
 
   function pageView() {
-    if (!ready || window[disabled] || readChoice() !== 'allowed') return;
-    const fields = pageOptions();
+    const path = knownPath();
+    if (!ready || window[disabled] || readChoice() !== 'allowed' || !path) return;
+    const fields = pageOptions(path);
     if (fields.page_location === lastPage) return;
     lastPage = fields.page_location;
     command('set', fields);
@@ -50,29 +79,41 @@ settings => {
     command('event', 'page_view', { ...fields, send_to: measurement });
   }
 
+  function configureTag() {
+    const path = knownPath();
+    if (!loaded || ready || window[disabled] || readChoice() !== 'allowed' || !path) return;
+    arrivalReferrer = referrerOrigin();
+    const fields = pageOptions(path);
+    command('consent', 'default', tagsDenied);
+    command('set', { ...fields, cookie_domain: 'none' });
+    command('consent', 'update', { analytics_storage: 'granted' });
+    command('js', new Date());
+    command('config', measurement, {
+      ...fields,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+    });
+    ready = true;
+    pageView();
+  }
+
   function allow() {
+    if (!knownPath()) {
+      window[disabled] = true;
+      return;
+    }
     if (withdrawn) { location.reload(); return; }
-    if (started) return;
-    started = true;
     window[disabled] = false;
+    if (started) { configureTag(); return; }
+    started = true;
     window[layerName] = [];
     const script = document.createElement('script');
     script.async = true;
     script.referrerPolicy = 'no-referrer';
     script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(measurement) + '&l=' + layerName;
     script.addEventListener('load', () => {
-      if (window[disabled] || readChoice() !== 'allowed') return;
-      command('consent', 'default', tagsDenied);
-      command('set', { ...pageOptions(), cookie_domain: 'none' });
-      command('consent', 'update', { analytics_storage: 'granted' });
-      command('js', new Date());
-      command('config', measurement, {
-        ...pageOptions(),
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false,
-      });
-      ready = true;
-      pageView();
+      loaded = true;
+      configureTag();
     }, { once: true });
     document.head.append(script);
   }
@@ -88,8 +129,10 @@ settings => {
   }
 
   function refreshChoice() {
-    if (readChoice() === 'allowed') allow();
-    else turnOff();
+    if (readChoice() === 'allowed') {
+      allow();
+      pageView();
+    } else turnOff();
   }
 
   const dialog = document.createElement('dialog');
@@ -100,7 +143,7 @@ settings => {
   title.textContent = 'Analytics settings';
   const description = document.createElement('p');
   description.textContent = measurement
-    ? 'May we use Google Analytics to see which documentation pages you read? Your choice applies to this site.'
+    ? 'May we use Google Analytics to see which documentation pages you read and which site brought you here? Your choice applies to this site.'
     : 'Google Analytics is off on this documentation site.';
   const notice = document.createElement('a');
   notice.href = noticeUrl;
@@ -165,13 +208,12 @@ settings => {
       }
       if (!footer.contains(trigger)) footer.append(trigger);
     }
-    pageView();
+    if (measurement) refreshChoice();
   }
 
   pageReady();
   window.addEventListener('mintlify:navigate', pageReady);
   if (measurement) {
-    refreshChoice();
     window.addEventListener('pageshow', refreshChoice);
     window.addEventListener('storage', (event) => {
       if (event.key === choiceKey || event.key === null) refreshChoice();

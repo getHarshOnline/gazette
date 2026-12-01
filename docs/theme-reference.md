@@ -84,6 +84,8 @@ Themes cannot supply reading handoffs, no-script content destinations or search-
 
 Each entry in `presentation.chrome.navigation` and `presentation.chrome.footer` carries `label`, an optional `key`, and a `destination`. Native destinations carry `content` and `route`, with the serving address at `destination.route.url`. External destinations carry `kind = "external"` and their validated HTTPS `url`. Render an external destination as an ordinary anchor and apply content matching and current-page indicators to native destinations.
 
+A published service page selected as an invitation destination can receive `presentation.enquiry_origins` when the Analytics capability is available. The entries carry `site`, `content` and the canonical public `url` for discoverable pages on deployable sites. Match all three fields before using an arrival's declared origin. A match establishes that the fields describe a published page.
+
 ## Choose the template for one page {#exact-page-template-bindings}
 
 Set `sites.composition.page_templates` to map a content ID to a path in the Theme namespace, such as `field-notes/product.html`. The site map replaces the workspace map as a whole. Omit it to inherit the workspace map or give an empty map to clear it.

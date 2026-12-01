@@ -4,9 +4,9 @@ import test from 'node:test';
 import { AnalyticsError, createAnalytics, events } from '../analytics/index.mjs';
 
 const configuration = { measurementId: 'G-ABC123', publicPageUrl: 'https://example.test/article/' };
-const coordinates = { site: 'site:one', content: 'article:one', journey: 'journey:read', button: 'read-more' };
+const coordinates = { site: 'site:one', content_id: 'article:one', journey: 'journey:read', button: 'read-more' };
 const youtubeVideo = 'aB9-zY3_Xw0';
-const nativeVideo = `${coordinates.content}#component-1`;
+const nativeVideo = `${coordinates.content_id}#component-1`;
 const code = expected => error => error instanceof AnalyticsError && error.code === expected;
 
 function browser() {
@@ -90,16 +90,16 @@ test('explicit grant loads one exact Google tag and emits no initial or queued p
   assert.deepEqual(native[0], ['consent', 'default', {
     analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
   }]);
-  assert.deepEqual(native[1], ['set', 'cookie_domain', 'none']);
-  assert.deepEqual(native[2], ['set', 'send_page_view', false]);
-  assert.deepEqual(native[3], ['consent', 'update', { analytics_storage: 'granted' }]);
-  assert.equal(native[4][0], 'js');
-  assert.ok(native[4][1] instanceof Date);
-  assert.deepEqual(native[5], ['config', 'G-ABC123', {
+  const streamFields = {
     send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
     page_location: configuration.publicPageUrl, page_title: '', page_referrer: '', ignore_referrer: true,
-  }]);
-  assert.equal(native.length, 6, 'events before readiness were dropped, not replayed');
+  };
+  assert.deepEqual(native[1], ['set', { ...streamFields, cookie_domain: 'none' }]);
+  assert.deepEqual(native[2], ['consent', 'update', { analytics_storage: 'granted' }]);
+  assert.equal(native[3][0], 'js');
+  assert.ok(native[3][1] instanceof Date);
+  assert.deepEqual(native[4], ['config', 'G-ABC123', streamFields]);
+  assert.equal(native.length, 5, 'events before readiness were dropped, not replayed');
   assert.equal(native.some(item => item[0] === 'event'), false);
 });
 
@@ -119,6 +119,7 @@ test('only the declared events submit bounded copied public coordinates to the e
     video_start: { video: nativeVideo },
     video_progress: { video: nativeVideo, percent: 25 },
     video_complete: { video: nativeVideo },
+    link_open: { button: 'documentation', destination_host: 'docs.example.org' },
   };
   assert.deepEqual(events, Object.keys(payloads));
   for (const name of events) {
@@ -135,7 +136,7 @@ test('only the declared events submit bounded copied public coordinates to the e
   for (const name of events) {
     const input = { ...coordinates, ...payloads[name] };
     assert.deepEqual(controller.event(name, input), { submitted: true });
-    input.content = 'content:changed';
+    input.content_id = 'content:changed';
     input.percent = 50;
     input.video = 'changed';
   }
@@ -144,7 +145,7 @@ test('only the declared events submit bounded copied public coordinates to the e
     ...coordinates, ...payloads[name], send_to: configuration.measurementId,
     page_location: configuration.publicPageUrl, page_title: '', page_referrer: '',
   }]));
-  assert.equal(controller.status().eventsSubmitted, 12);
+  assert.equal(controller.status().eventsSubmitted, 13);
   assert.ok(Object.isFrozen(controller) && Object.isFrozen(controller.status()) && Object.isFrozen(events));
   controller.withdraw();
   for (const name of events) {
@@ -190,7 +191,7 @@ test('reading and video admit only their own required fields and exact public va
   assert.throws(() => controller.event('video_open', accessor), code('analytics_shape'));
   assert.equal(controller.status().eventsSubmitted, 0);
 
-  const namespacedVideo = `${coordinates.content}#component-gazette-notes-2`;
+  const namespacedVideo = `${coordinates.content_id}#component-gazette-notes-2`;
   for (const percent of [25, 50, 75, 100]) controller.event('read_depth', { ...coordinates, percent });
   controller.event('video_start', { ...coordinates, video: namespacedVideo });
   for (const percent of [25, 50, 75]) {
@@ -253,21 +254,52 @@ test('transport completion adds only Google callback controls to one consented d
   assert.deepEqual(commands(host).filter(([command]) => command === 'event'), native);
 });
 
-test('the tag sets validated campaign labels before configuration and after grant', async () => {
+test('the public content ID leaves the campaign placement and sending domain intact', async () => {
   const { host, scripts } = browser();
   const campaign = { source: 'video', medium: 'social', name: 'summer', content: 'own-channel' };
-  const controller = createAnalytics({ ...configuration, campaign }, host);
+  const pageFields = { page_location: configuration.publicPageUrl, page_referrer: 'https://search.example.org/',
+    page_title: '', content_group: 'article', release: '2026-12-01-attribution' };
+  const controller = createAnalytics({ ...configuration, campaign, referrerDomain: 'search.example.org',
+    contentGroup: 'article', release: '2026-12-01-attribution' }, host);
   assert.deepEqual(commands(host), []);
   const pending = controller.grant();
   scripts[0].onload();
   await pending;
-  const [, , , , , set, config] = commands(host);
+  const [, set, update, , config] = commands(host);
   assert.deepEqual(set, ['set', {
+    ...pageFields, ignore_referrer: false, send_page_view: false,
+    allow_google_signals: false, allow_ad_personalization_signals: false, cookie_domain: 'none',
     campaign_source: 'video', campaign_medium: 'social', campaign_name: 'summer', campaign_content: 'own-channel',
   }]);
+  assert.equal(update[1], 'update');
   assert.equal(config[0], 'config');
-  assert.equal(config[2].page_location, configuration.publicPageUrl);
+  assert.equal(config[2].page_referrer, pageFields.page_referrer);
+  controller.event('content_view', coordinates);
+  const [, , sent] = commands(host).at(-1);
+  assert.deepEqual(sent, { ...coordinates, ...pageFields, send_to: configuration.measurementId });
+  assert.equal(Object.hasOwn(sent, 'content'), false);
   assert.throws(() => createAnalytics({ ...configuration, campaign: { ...campaign, source: 'name@example.test' } }, browser().host), code('analytics_campaign'));
+});
+
+test('intake starts use public origin keys and link opens accept only public domains', async () => {
+  const { host, scripts } = browser();
+  const controller = createAnalytics(configuration, host);
+  const pending = controller.grant();
+  scripts[0].onload();
+  await pending;
+  const origin = { origin_site: 'site:other', origin_content_id: 'content:earlier', origin_button: 'services' };
+  controller.event('intake_start', { ...coordinates, ...origin, placement: 'enquiry-email-secondary' });
+  const sent = commands(host).at(-1)[2];
+  for (const [key, value] of Object.entries(origin)) assert.equal(sent[key], value);
+  assert.equal(sent.placement, 'enquiry-email-secondary');
+  assert.throws(() => controller.event('content_view', { ...coordinates, ...origin }), code('analytics_shape'));
+  assert.throws(() => controller.event('link_open', { site: coordinates.site, content_id: coordinates.content_id }), code('analytics_shape'));
+  assert.throws(() => controller.event('intake_start', { ...coordinates, origin_button: 'someone@example.org' }), code('analytics_coordinate'));
+  for (const destination of ['localhost', '127.0.0.1', 'company.internal', 'sub.example.org/path',
+    'https://example.org/', 'example.org:8080', 'test.example.org\n', 'person@example.org']) {
+    assert.throws(() => controller.event('link_open', { ...coordinates, destination_host: destination }), code('analytics_domain'));
+    assert.throws(() => createAnalytics({ ...configuration, referrerDomain: destination }, browser().host), code('analytics_domain'));
+  }
 });
 
 test('withdrawal suppresses future commands without claiming earlier provider effects were recalled', async () => {
@@ -368,13 +400,14 @@ test('shape, accessors, email/form/free-form values and coordinate ceilings cann
     assert.throws(() => controller.event(name, coordinates), code('analytics_event'));
   }
   for (const input of [null, {}, { ...coordinates, email: 'private@example.test' },
-    { ...coordinates, form: {} }, { ...coordinates, content: 'someone@example.test' },
-    { ...coordinates, content: 'content:https://example.test/' },
+    { ...coordinates, form: {} }, { ...coordinates, content: 'page:legacy' },
+    { ...coordinates, content_id: 'someone@example.test' },
+    { ...coordinates, content_id: 'content:https://example.test/' },
     { ...coordinates, site: 'person:one' }, { ...coordinates, journey: 'content:one' },
     { ...coordinates, button: 'Visible raw label' }, { ...coordinates, button: 'x'.repeat(65) },
-    { ...coordinates, content: 'content:' + 'x'.repeat(128) }, { ...coordinates, content: 'content:line\nbreak' },
-    { ...coordinates, content: 'content:one\n' }, { ...coordinates, button: 'read-more\n' },
-    { ...coordinates, content: null }, { ...coordinates, button: undefined }]) {
+    { ...coordinates, content_id: 'content:' + 'x'.repeat(128) }, { ...coordinates, content_id: 'content:line\nbreak' },
+    { ...coordinates, content_id: 'content:one\n' }, { ...coordinates, button: 'read-more\n' },
+    { ...coordinates, content_id: null }, { ...coordinates, button: undefined }]) {
     assert.throws(() => controller.event('content_view', input), AnalyticsError);
   }
   const accessor = { ...coordinates };
@@ -382,7 +415,7 @@ test('shape, accessors, email/form/free-form values and coordinate ceilings cann
   assert.throws(() => controller.event('content_view', accessor), code('analytics_shape'));
   const symbol = { ...coordinates, [Symbol('private')]: 'secret' };
   assert.throws(() => controller.event('content_view', symbol), code('analytics_shape'));
-  assert.deepEqual(controller.event('content_view', { site: 'site:one', content: 'index:home' }), { submitted: false, reason: 'withheld' });
+  assert.deepEqual(controller.event('content_view', { site: 'site:one', content_id: 'index:home' }), { submitted: false, reason: 'withheld' });
 });
 
 test('module event ceiling and changed layer ownership suppress additional commands', async () => {

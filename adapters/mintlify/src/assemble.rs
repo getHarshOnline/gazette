@@ -350,6 +350,25 @@ pub(crate) fn assemble(
                 "expected a GA4 measurement ID",
             ));
         }
+        if analytics
+            .release
+            .is_some_and(|label| !gazette_core::documentation::Analytics::valid_release(label))
+        {
+            return Err(invalid(
+                "analytics.release",
+                "expected a public release label of at most 64 lowercase ASCII letters, digits, underscores or hyphens",
+            ));
+        }
+        if analytics
+            .referrer_domains
+            .iter()
+            .any(|domain| !gazette_core::documentation::Analytics::valid_referrer_domain(domain))
+        {
+            return Err(invalid(
+                "analytics.referrer_domains",
+                "expected public lowercase DNS names",
+            ));
+        }
         let base = config.public_base_url.ok_or_else(|| {
             invalid(
                 "analytics",
@@ -360,6 +379,9 @@ pub(crate) fn assemble(
             "publicBase": base.as_str(),
             "noticeUrl": analytics.privacy_notice,
             "measurement": analytics.measurement_id,
+            "release": analytics.release,
+            "referrerDomains": analytics.referrer_domains,
+            "readingRoutes": site_links.reading_routes().collect::<Vec<_>>(),
         });
         let script = format!(
             "({})({settings});\n",

@@ -99,7 +99,7 @@ Configure the module through the workspace’s BrowserModule capability and prov
 
 ## Activate analytics after consent
 
-Create one controller when the Theme receives the selected analytics capability. The `binding` below is its frozen public value, containing `measurement_id`. Supply `publicPageUrl` from the resolved public canonical route and `coordinates` from admitted site/content identities. None of these values comes from a query string, form field or the browser's current location. A Theme may also supply `campaign` when the arrival matches its publication's declared source, medium, name and content. The SDK passes those four bounded labels to Google only after consent and sends the canonical page address without its query.
+Create one controller when the Theme receives the selected analytics capability. The `binding` below is its frozen public value, containing `measurement_id`. Supply `publicPageUrl` from the resolved public canonical route and `site` and `content_id` from admitted publication identities. Use `contentGroup` for the page type and `release` for the build's public release label. When an arrival matches a declared campaign, supply its source, medium, name and content in `campaign`. The SDK sends those labels alongside the canonical page address after consent. `campaign_content` carries the campaign placement and `content_id` identifies the page. For an external referral, give `referrerDomain` the matching domain from the publication's declared list. The SDK constructs a referrer without the referring address's subdomains, path or query.
 
 ```javascript
 import { createAnalytics } from '@rtepl/gazette/analytics';
@@ -130,6 +130,8 @@ Creation leaves consent withheld and loads no tag. After consent, the tag starts
 - `read_depth` takes a numeric `percent` of 25, 50, 75 or 100. Observe progress through the article body and send each milestone at most once per page load.
 - `video_open` takes the 11-character YouTube video ID as `video`. Send it when a reader follows a link to the video.
 - `video_start`, `video_progress` and `video_complete` take the first-party player's compiled component address as `video`, for example `content:guide#component-1`. The address starts with the current content ID and fits within 100 ASCII characters. `video_progress` also takes a numeric `percent` of 25, 50 or 75. Send each stage or milestone at most once per page load.
+- `intake_start` can carry `origin_site`, `origin_content_id` and `origin_button` when a reader reaches an email action through a known invitation. Use the public keys. `button` identifies the action and `placement` can identify its position on the current page.
+- `link_open` takes a stable `button` key for the link and an optional `destination_host` for its public domain. Leave the destination path, query and any text sent to an assistant out of the event.
 
 Begin measuring when the reader grants consent. The Theme drops earlier milestones and media activity. The SDK validates each event's fields and transports each accepted call once.
 

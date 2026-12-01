@@ -4,7 +4,10 @@ use std::{collections::BTreeMap, fmt};
 
 use gazette_compiler::authored::{self, ResolvedAuthored};
 use gazette_core::{
-    publication::{CapabilityId, Key, content::ContentNode},
+    publication::{
+        CapabilityId, ContentLifecycle, CoreCapabilityCatalog, Key,
+        content::{ContentNode, Subject},
+    },
     render,
     source::{EntryPath, Sha256Digest},
 };
@@ -484,6 +487,23 @@ impl CompiledTheme {
                 route,
                 body_text: &projection.body_text,
             });
+        let enquiry_origins = if matches!(node.subject, Some(Subject::Service(_)))
+            && node.lifecycle == ContentLifecycle::Published
+            && capabilities
+                .get(&CoreCapabilityCatalog::publication_analytics())
+                .is_some_and(|value| matches!(value, CapabilityProjection::Available { .. }))
+            && chrome.is_some_and(|chrome| {
+                chrome
+                    .invitation_destinations
+                    .values()
+                    .any(|destination| destination.content.node.id == node.id)
+            }) {
+            projection_inputs
+                .discovery
+                .map_or_else(Vec::new, |discovery| enquiry_origins(authored, discovery))
+        } else {
+            Vec::new()
+        };
         let presentation = || {
             let mut presentation = super::presentation::Presentation::page(
                 self,
@@ -502,6 +522,7 @@ impl CompiledTheme {
             presentation.discovery = discovery;
             presentation.markdown_alternate = alternate;
             presentation.webmcp = webmcp.as_ref();
+            presentation.enquiry_origins = &enquiry_origins;
             presentation.social_card = social_card;
             presentation
         };
@@ -584,6 +605,40 @@ impl CompiledTheme {
             listing,
         })
     }
+}
+
+fn enquiry_origins<'a>(
+    authored: &'a ResolvedAuthored<'_, '_>,
+    discovery: &authored::Discovery<'_>,
+) -> Vec<super::presentation::EnquiryOrigin<'a>> {
+    let content = authored.content();
+    let workspace = &content.compilation().workspace;
+    content
+        .graph()
+        .nodes()
+        .filter(|page| {
+            page.lifecycle == ContentLifecycle::Published
+                && discovery.contains(&page.id)
+                && workspace
+                    .site(&page.site)
+                    .is_some_and(|site| site.deployable)
+                && page
+                    .route
+                    .as_ref()
+                    .is_some_and(|route| route.canonical.is_none())
+        })
+        .filter_map(|page| {
+            let route = content.route(&page.id)?;
+            route
+                .public_url
+                .starts_with("https://")
+                .then_some(super::presentation::EnquiryOrigin {
+                    site: &page.site,
+                    content: &page.id,
+                    url: &route.public_url,
+                })
+        })
+        .collect()
 }
 
 fn context_error(error: serde_json::Error) -> PageRenderError {

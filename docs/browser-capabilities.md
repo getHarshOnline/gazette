@@ -57,7 +57,7 @@ Import `createAnalytics` from the browser SDK's `@rtepl/gazette/analytics` subpa
 
 :::step "Create the controller"
 
-Pass the configured measurement ID and the resolved public canonical URL as `publicPageUrl`. Do not pass the browser location. Gazette rejects credentials, queries and fragments. The controller sets page location and suppresses title and referrer inputs. It does not read the DOM, request a tag, access storage or instrument the page when created.
+Pass the configured measurement ID and the resolved public canonical URL as `publicPageUrl`. Do not pass the browser location. Gazette rejects credentials, queries and fragments. The controller sets the canonical page location, omits the page title and accepts a declared public external domain as `referrerDomain`. It constructs the referrer from the domain alone. It does not read the DOM, request a tag, access storage or instrument the page when created.
 
 :::
 
@@ -69,7 +69,7 @@ The Theme provides the consent UI and verifies any saved choice. Call `grant()` 
 
 :::step "Send an event from the public page model"
 
-Pass public `site` and `content` IDs and, where applicable, `journey` and `button`. `event()` accepts `content_view`, `cross_site_navigate`, `cta_view`, `cta_click`, `intake_start`, `subscribe_start`, `discussion_open`, `read_depth`, `video_open`, `video_start`, `video_progress` and `video_complete`. Follow the [browser SDK's event fields](../sdk/js/docs/browser.md#activate-analytics-after-consent) for reading and video. Email addresses, labels, form values and arbitrary fields fail validation. Calls before grant or tag completion are neither queued nor replayed.
+Pass public `site` and `content_id` IDs and, where applicable, `journey`, `button` and `placement`. `content_id` names the page and keeps the campaign placement in `campaign_content`. `event()` accepts `content_view`, `cross_site_navigate`, `cta_view`, `cta_click`, `intake_start`, `subscribe_start`, `discussion_open`, `read_depth`, `video_open`, `video_start`, `video_progress`, `video_complete` and `link_open`. Follow the [browser SDK's event fields](../sdk/js/docs/browser.md#activate-analytics-after-consent) for the other event coordinates. Email addresses, free-form labels, form values and arbitrary fields fail validation. Calls before grant or tag completion are neither queued nor replayed.
 
 :::
 

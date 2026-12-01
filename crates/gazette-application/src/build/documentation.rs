@@ -664,6 +664,8 @@ impl AcquiredInputs {
                             documentation::Analytics {
                                 privacy_notice: config.privacy_notice.as_str(),
                                 measurement_id: config.measurement_id.as_deref(),
+                                release: config.release.as_deref(),
+                                referrer_domains: &config.referrer_domains,
                             }
                         }),
                     },
