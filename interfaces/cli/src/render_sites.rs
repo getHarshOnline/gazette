@@ -42,6 +42,9 @@ pub(super) struct Args {
     /// Complete source acquisition and repeated documentation staging entry ceiling.
     #[arg(long, default_value_t = build::PublicationSetAcquisitionLimits::default().sources.entries)]
     max_total_source_entries: usize,
+    /// Maximum aggregate bytes acquired across selected site and documentation sources.
+    #[arg(long, default_value_t = build::PublicationSetAcquisitionLimits::default().sources.bytes)]
+    max_total_source_bytes: u64,
     /// Maximum bytes per declared resource input; aggregate and decoder bounds stay separate.
     #[arg(long, default_value_t = build::LocalRenderLimits::default().publication.output.resources.inputs.file_bytes)]
     max_resource_file_bytes: u64,
@@ -156,6 +159,7 @@ impl Args {
     ) {
         let mut acquisition = build::PublicationSetAcquisitionLimits::default();
         acquisition.sources.entries = self.max_total_source_entries;
+        acquisition.sources.bytes = self.max_total_source_bytes;
         (
             self.output.into_limits(),
             build::PublicationSetRenderLimits {
