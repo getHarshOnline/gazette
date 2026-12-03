@@ -97,6 +97,10 @@ fn appointment_contact_belongs_to_the_publication_owner_on_its_identity_pages() 
         .replace(
             "discovery='hi@one.test'}",
             "discovery='hi@one.test',appointment='https://meet.one.test/'}",
+        )
+        .replace(
+            "rights='rights@two.test'}",
+            "rights='rights@two.test',appointment='https://meet.two.test/',appointment_scope='publication'}",
         );
     let mut fixtures = files();
     fixtures.push((
@@ -136,6 +140,27 @@ fn appointment_contact_belongs_to_the_publication_owner_on_its_identity_pages() 
     for id in ["content:article", "content:two-home"] {
         assert!(!public_page(id).to_string().contains("meet.one.test"));
     }
+    assert!(
+        !public_page("content:two-home")
+            .to_string()
+            .contains("meet.two.test")
+    );
+    let other = resolved
+        .project_page(&key("content:two-home"), &raster::unavailable, &Comrak)
+        .unwrap();
+    assert_eq!(
+        other
+            .data
+            .site
+            .metadata
+            .unwrap()
+            .contacts
+            .appointment
+            .as_ref()
+            .unwrap()
+            .as_str(),
+        "https://meet.two.test/"
+    );
     assert!(
         workspace::compile(
             &config.replace("https://meet.one.test/", "http://meet.one.test/"),

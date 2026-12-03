@@ -38,6 +38,8 @@ Gazette has no generic principal contact field. In particular, `contact_email` a
 
 The brand publication may declare `contacts.correspondence`, `contacts.rights` and `contacts.discovery`. These explicit addresses are available through the shared publication metadata, without joining them to a principal or verifying a mailbox. They neither establish identity nor imply legal responsibility. Select published account links through `accounts` or the existing inline `social` profiles.
 
+`contacts.appointment` selects the publication's HTTPS booking route. Set `contacts.appointment_scope = "publication"` when that route belongs to the publication and should appear only in its contact metadata. The default `"owner"` scope also emits the route on the owner’s identity page. A publication that directs readers to someone else’s booking schedule uses publication scope.
+
 Principal-owned contacts are not part of the current schema. Use publication contacts for those interfaces rather than adding an unrecognized principal field.
 
 ## Declare accounts once and select them for display

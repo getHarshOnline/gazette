@@ -134,7 +134,7 @@ pub(super) fn graph<'a>(
         current: node(selected)?,
         siblings,
         owner,
-        appointment: publication.contacts.appointment.as_ref(),
+        appointment: publication.contacts.owner_appointment(),
     })
 }
 

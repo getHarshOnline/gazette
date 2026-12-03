@@ -170,6 +170,27 @@ pub struct PublicationContacts {
     /// Public booking page for appointments about this publication's work.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub appointment: Option<HttpsAddress>,
+    /// Use publication scope for a booking route that does not describe the owner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appointment_scope: Option<AppointmentScope>,
+}
+
+/// Where a publication's appointment link describes the owner as well.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppointmentScope {
+    /// Also use this link on the owner’s identity page.
+    Owner,
+    /// Keep this route in the publication contacts.
+    Publication,
+}
+
+impl PublicationContacts {
+    pub(crate) fn owner_appointment(&self) -> Option<&HttpsAddress> {
+        self.appointment
+            .as_ref()
+            .filter(|_| self.appointment_scope != Some(AppointmentScope::Publication))
+    }
 }
 
 /// One named public profile reference; platform naming activates no provider behavior.

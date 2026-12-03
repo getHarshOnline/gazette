@@ -160,7 +160,7 @@ impl Serialize for PublicPage<'_, '_, '_> {
                     page.site
                         .metadata
                         .as_ref()
-                        .and_then(|metadata| metadata.contacts.appointment.as_ref())
+                        .and_then(|metadata| metadata.contacts.owner_appointment())
                         .map(|url| url.as_str())
                 }
                 _ => None,
