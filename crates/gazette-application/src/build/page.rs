@@ -418,6 +418,7 @@ impl CompiledTheme {
                 .filter(|url| url.starts_with("https://"));
             Some((generator.route.public_url.as_str(), theme_repository))
         });
+        let appointment = chrome.and_then(authored::SiteChromeView::appointment_action);
         let json_ld = publication
             .filter(|publication| publication.machine.json_ld)
             .map(|_| match projection_inputs.discovery {
@@ -432,7 +433,11 @@ impl CompiledTheme {
                 None => Ok(projection.json_ld().public()),
             })
             .transpose()?
-            .map(|projection| projection.with_generation(generation));
+            .map(|projection| {
+                projection
+                    .with_generation(generation)
+                    .with_appointment(appointment)
+            });
         let search = publication
             .filter(|publication| {
                 publication.machine.search.is_some()
@@ -542,6 +547,7 @@ impl CompiledTheme {
                                 projection
                                     .public()
                                     .with_generation(generation)
+                                    .with_appointment(appointment)
                                     .with_authored_actions()
                             }),
                     },

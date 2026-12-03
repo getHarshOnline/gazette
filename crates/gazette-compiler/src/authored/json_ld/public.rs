@@ -19,6 +19,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 pub struct PublicJsonLd<'a, 'data> {
     view: JsonLd<'a, 'data>,
     generation: Option<(&'a str, Option<&'a str>)>,
+    appointment: Option<(&'a str, &'a str)>,
     include_actions: bool,
 }
 
@@ -29,6 +30,7 @@ impl<'a, 'data> JsonLd<'a, 'data> {
             include_actions: !self.listing,
             view: self,
             generation: None,
+            appointment: None,
         }
     }
 }
@@ -37,6 +39,12 @@ impl<'a> PublicJsonLd<'a, '_> {
     /// Carry an authored page's actions when representing it in the site's discovery graph.
     pub fn with_authored_actions(mut self) -> Self {
         self.include_actions = true;
+        self
+    }
+
+    /// Carry the visible publication appointment link into the page's actions.
+    pub fn with_appointment(mut self, appointment: Option<(&'a str, &'a str)>) -> Self {
+        self.appointment = appointment;
         self
     }
 
@@ -57,6 +65,7 @@ impl Serialize for PublicJsonLd<'_, '_> {
                 include_context: true,
                 include_actions: self.include_actions,
                 generation: self.generation,
+                appointment: self.appointment,
             }
             .serialize(serializer);
         }
@@ -66,12 +75,18 @@ impl Serialize for PublicJsonLd<'_, '_> {
             include_context: false,
             include_actions: self.include_actions,
             generation: self.generation,
+            appointment: self.appointment,
         };
         let mut map = serializer.serialize_map(Some(2))?;
         map.serialize_entry("@context", &Context)?;
         map.serialize_entry("@graph", &PublicationGraph(page, website, data))?;
         map.end()
     }
+}
+
+/// Express the menu's appointment address as a public contact action.
+pub fn appointment_action(label: &str, target: &str) -> serde_json::Value {
+    serde_json::json!({"@type": "CommunicateAction", "name": label, "target": target})
 }
 
 struct PublicationGraph<'a, 'view, 'data>(
@@ -100,6 +115,7 @@ struct PublicPage<'a, 'view, 'data> {
     include_context: bool,
     include_actions: bool,
     generation: Option<(&'a str, Option<&'a str>)>,
+    appointment: Option<(&'a str, &'a str)>,
 }
 
 impl Serialize for PublicPage<'_, '_, '_> {
@@ -186,7 +202,7 @@ impl Serialize for PublicPage<'_, '_, '_> {
         if let Some(citation) = page.citation.as_ref().and_then(|citation| citation.text) {
             map.serialize_entry("citation", citation)?;
         }
-        if self.include_actions {
+        if self.include_actions || self.appointment.is_some() {
             let actions = view
                 .page
                 .component_uses()
@@ -197,18 +213,23 @@ impl Serialize for PublicPage<'_, '_, '_> {
                         .map(|invitation| invitation.destination.route.public_url.as_str()),
                 )
                 .filter(|target| {
-                    target.starts_with("http://")
-                        || target.starts_with("https://")
-                        || target.starts_with("mailto:")
+                    self.include_actions
+                        && !self.appointment.is_some_and(|(_, url)| url == *target)
+                        && (target.starts_with("http://")
+                            || target.starts_with("https://")
+                            || target.starts_with("mailto:"))
                 })
                 .collect::<std::collections::BTreeSet<_>>();
-            if !actions.is_empty() {
+            let appointment = self
+                .appointment
+                .map(|(label, target)| appointment_action(label, target));
+            if !actions.is_empty() || appointment.is_some() {
                 map.serialize_entry("potentialAction", &Sequence(actions.iter().copied().map(|target| {
                     serde_json::json!({
                         "@type": if target.starts_with("mailto:") { "CommunicateAction" } else { "ViewAction" },
                         "target": target,
                     })
-                })))?;
+                }).chain(appointment)))?;
             }
         }
         if let Some(summary) = &view.page.summary {

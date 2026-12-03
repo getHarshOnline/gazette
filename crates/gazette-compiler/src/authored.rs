@@ -118,7 +118,7 @@ pub use discovery::{
 pub use graph::{
     ContainerLink, DiscoveryGraph, ForeignContent, JourneyStep, SiteGraph, SiteGraphError,
 };
-pub use json_ld::{JsonLd, PublicJsonLd, PublicListingJsonLd};
+pub use json_ld::{JsonLd, PublicJsonLd, PublicListingJsonLd, appointment_action};
 pub use navigation::{
     BreadcrumbTrail, CollectionNavigation, DocumentationNavigation, DocumentationNavigationEvent,
     JourneyMembership, NavigationLink, ResolvedDestination,

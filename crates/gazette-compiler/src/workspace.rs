@@ -106,11 +106,12 @@ pub use brands::{
     PageCache, PublicationContacts, SearchProfile, SocialProfile, TaxonomyPage,
 };
 pub use composition::{
-    CapabilitySelection, Composition, ExternalNavigationDestination, ExternalNavigationKind,
-    InvitationSelection, LegalFooter, LegalFooterLabel, NavigationDestination, NavigationEntry,
-    PluginSelection, ReadingAssistance, ReadingAssistanceProvider, Requirement, ResolvedChrome,
-    ResolvedComposition, ResolvedLegalFooter, ResourceOwner, ResourceRef, ResourceSelection,
-    ResourceUse, SearchControlCopy, Selected, SelectionField, SelectionOrigin, SelectionScope,
+    AppointmentNavigationDestination, CapabilitySelection, Composition,
+    ExternalNavigationDestination, ExternalNavigationKind, InvitationSelection, LegalFooter,
+    LegalFooterLabel, NavigationDestination, NavigationEntry, PluginSelection, ReadingAssistance,
+    ReadingAssistanceProvider, Requirement, ResolvedChrome, ResolvedComposition,
+    ResolvedLegalFooter, ResourceOwner, ResourceRef, ResourceSelection, ResourceUse,
+    SearchControlCopy, Selected, SelectionField, SelectionOrigin, SelectionScope,
     SettingsControlCopy, ShellCopy, SiteChrome, ThemeSelection,
 };
 mod https_address;

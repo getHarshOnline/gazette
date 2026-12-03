@@ -22,7 +22,7 @@ mod faq;
 mod navigation;
 mod public;
 mod subject;
-pub use public::{PublicJsonLd, PublicListingJsonLd};
+pub use public::{PublicJsonLd, PublicListingJsonLd, appointment_action};
 
 /// Borrowed local JSON-LD 1.1 projection, not public admission or identity evidence.
 ///

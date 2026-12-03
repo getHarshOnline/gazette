@@ -58,6 +58,15 @@ pub(super) fn render(
             if let Some(terms) = publication.terms_url() {
                 value["usageInfo"] = serde_json::json!({ "@id": terms });
             }
+            if let Some((label, target)) = presentation
+                .chrome
+                .and_then(gazette_compiler::authored::SiteChromeView::appointment_action)
+            {
+                value["potentialAction"] =
+                    Value::Array(vec![gazette_compiler::authored::appointment_action(
+                        label, target,
+                    )]);
+            }
             value
         }),
     };

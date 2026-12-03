@@ -8,8 +8,8 @@ use serde::Serialize;
 
 use super::{ContentView, ProjectionError, ResolvedAuthored, ResolvedDestination};
 use crate::workspace::{
-    ExternalNavigationDestination, InvitationSelection, NavigationDestination, NavigationEntry,
-    ReadingAssistance, ResolvedComposition,
+    ExternalNavigationDestination, HttpsAddress, InvitationSelection, NavigationDestination,
+    NavigationEntry, ReadingAssistance, ResolvedComposition,
 };
 
 /// A page-selected invitation with its existing routed destination.
@@ -39,6 +39,11 @@ pub enum SiteNavigationDestination<'a> {
     Content(ResolvedDestination<'a>),
     /// The configured external link, independent from Gazette routing.
     External(&'a ExternalNavigationDestination),
+    /// Appointment address owned by the serving publication.
+    Appointment {
+        /// Exact configured appointment address.
+        appointment: &'a HttpsAddress,
+    },
 }
 
 impl<'a> SiteNavigationDestination<'a> {
@@ -46,7 +51,7 @@ impl<'a> SiteNavigationDestination<'a> {
     pub fn content(&self) -> Option<&ResolvedDestination<'a>> {
         match self {
             Self::Content(destination) => Some(destination),
-            Self::External(_) => None,
+            Self::External(_) | Self::Appointment { .. } => None,
         }
     }
 }
@@ -137,6 +142,20 @@ pub struct SiteChromeView<'a> {
     pub reading_assistance: Option<&'a ReadingAssistance>,
 }
 
+impl SiteChromeView<'_> {
+    /// The visible appointment link that a public page can express as a contact action.
+    pub fn appointment_action(&self) -> Option<(&str, &str)> {
+        self.navigation
+            .iter()
+            .find_map(|item| match &item.destination {
+                SiteNavigationDestination::Appointment { appointment } => {
+                    Some((item.label, appointment.as_str()))
+                }
+                _ => None,
+            })
+    }
+}
+
 impl ResolvedAuthored<'_, '_> {
     fn validate_invitations(
         &self,
@@ -215,6 +234,7 @@ impl ResolvedAuthored<'_, '_> {
 
     fn chrome_entries<'a>(
         &'a self,
+        site: &Key,
         entries: Option<&'a [NavigationEntry]>,
     ) -> Result<Vec<SiteNavigationEntry<'a>>, ProjectionError> {
         entries
@@ -230,6 +250,16 @@ impl ResolvedAuthored<'_, '_> {
                         }
                         NavigationDestination::External(destination) => {
                             SiteNavigationDestination::External(destination)
+                        }
+                        NavigationDestination::Appointment(_) => {
+                            let appointment = self.content().compilation().workspace
+                                .publication_for(site)
+                                .and_then(|publication| publication.contacts.appointment.as_ref())
+                                .ok_or_else(|| ProjectionError::Binding {
+                                    id: site.clone(),
+                                    reason: "appointment navigation requires a configured publication appointment address",
+                                })?;
+                            SiteNavigationDestination::Appointment { appointment }
                         }
                     },
                 })
@@ -325,16 +355,19 @@ impl ResolvedAuthored<'_, '_> {
         };
         let chrome = selected.value();
         let navigation = self.chrome_entries(
+            site,
             composition
                 .navigation()
                 .map(|value| value.value().as_slice()),
         )?;
-        let local_footer =
-            self.chrome_entries(composition.footer().map(|value| value.value().as_slice()))?;
+        let local_footer = self.chrome_entries(
+            site,
+            composition.footer().map(|value| value.value().as_slice()),
+        )?;
         let footer = if let Some(frame) = composition.legal_footer() {
-            let mut footer = self.chrome_entries(Some(frame.credit.as_slice()))?;
+            let mut footer = self.chrome_entries(site, Some(frame.credit.as_slice()))?;
             footer.extend(local_footer);
-            footer.extend(self.chrome_entries(Some(&frame.notices))?);
+            footer.extend(self.chrome_entries(site, Some(&frame.notices))?);
             footer
         } else {
             local_footer

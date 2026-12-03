@@ -132,6 +132,16 @@ pub enum NavigationDestination {
     Content(Key),
     /// Use a validated external HTTPS address as declared.
     External(ExternalNavigationDestination),
+    /// Reuse the serving publication's configured appointment address.
+    Appointment(AppointmentNavigationDestination),
+}
+
+/// A navigation link that takes its address from the publication's contacts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum AppointmentNavigationDestination {
+    /// Open the serving publication's appointment page.
+    Appointment,
 }
 
 impl NavigationDestination {
@@ -139,7 +149,7 @@ impl NavigationDestination {
     pub fn content_id(&self) -> Option<&Key> {
         match self {
             Self::Content(id) => Some(id),
-            Self::External(_) => None,
+            Self::External(_) | Self::Appointment(_) => None,
         }
     }
 
@@ -147,6 +157,7 @@ impl NavigationDestination {
         match self {
             Self::Content(id) => id.as_str(),
             Self::External(destination) => destination.url.as_str(),
+            Self::Appointment(_) => "appointment",
         }
     }
 }
@@ -472,7 +483,17 @@ pub(super) fn validate(
                 });
             }
             let mut keys = std::collections::BTreeSet::new();
+            let mut has_appointment = false;
             for entry in entries {
+                if matches!(entry.destination, NavigationDestination::Appointment(_))
+                    && (field != "navigation" || std::mem::replace(&mut has_appointment, true))
+                {
+                    errors.push(Diagnostic {
+                        code: "workspace_appointment_navigation",
+                        field: format!("{prefix}.{field}.destination"),
+                        key: entry.key.clone(),
+                    });
+                }
                 if let Some(key) = &entry.key
                     && (!key.as_str().contains(':') || !keys.insert(key))
                 {
@@ -497,6 +518,17 @@ pub(super) fn validate(
         }
     }
     if let Some(frame) = &composition.legal_footer {
+        if frame
+            .credit
+            .as_ref()
+            .is_some_and(|entry| matches!(entry.destination, NavigationDestination::Appointment(_)))
+        {
+            errors.push(Diagnostic {
+                code: "workspace_appointment_navigation",
+                field: format!("{prefix}.legal_footer.credit.destination"),
+                key: None,
+            });
+        }
         let labels = frame
             .credit
             .iter()
